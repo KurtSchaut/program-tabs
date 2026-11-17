@@ -922,6 +922,27 @@ namespace ProgramTabs
             g.Windows.AddRange(rest);
         }
 
+        /// <summary>A window that was just appended goes next to the other tabs of its program (pinned tabs
+        /// stay out of it). Tabs the user has dragged elsewhere are not touched.</summary>
+        void KeepWithSameProgram(TabGroup g, IntPtr h)
+        {
+            if (pinned.ContainsKey(h)) return;
+            int self = g.Windows.IndexOf(h);
+            if (self < 0) return;
+            string proc = WindowUtil.GetProcessName(WindowUtil.GetPid(h));
+            if (proc.Length == 0) return;
+            int last = -1;
+            for (int i = 0; i < g.Windows.Count; i++)
+            {
+                IntPtr w = g.Windows[i];
+                if (w == h || pinned.ContainsKey(w)) continue;
+                if (string.Equals(WindowUtil.GetProcessName(WindowUtil.GetPid(w)), proc, StringComparison.OrdinalIgnoreCase)) last = i;
+            }
+            if (last < 0 || last + 1 >= self) return;
+            g.Windows.RemoveAt(self);
+            g.Windows.Insert(last + 1, h);
+        }
+
         void PinnedRefusal()
         {
             tray.ShowBalloonTip(3000, "ProgramTabs",
@@ -955,6 +976,7 @@ namespace ProgramTabs
                 }
                 v.Group.Windows.Add(h);
                 v.Group.PlacedIn[h] = v;
+                KeepWithSameProgram(v.Group, h);
                 ClaimPin(h);
                 if (v.Active == IntPtr.Zero) v.Active = h;
                 if (!touched.Contains(v)) touched.Add(v);
@@ -1284,6 +1306,7 @@ namespace ProgramTabs
             g.PlacedIn[h] = v;
             ClaimPin(h);
             SortPinnedFirst(g);
+            KeepWithSameProgram(g, h);
             Log.Write("add window -> group of " + g.Windows.Count + (pinned.ContainsKey(h) ? " (pinned)" : ""));
             if (activate || v.Active == IntPtr.Zero) ActivateInView(v, h, activate);
             else { Place(v, h, false); RefreshViews(g, null); }
