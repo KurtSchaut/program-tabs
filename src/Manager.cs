@@ -100,6 +100,13 @@ namespace ProgramTabs
             }
             else tray.ShowBalloonTip(4000, "ProgramTabs", "Ctrl+Alt+G groepeert alle vensters als tabs.", ToolTipIcon.Info);
             Log.Write("started; groupAll=" + groupAllAtStart + " split=" + splitAtStart);
+
+            // Workspaces marked "open at start" come up a moment after Windows has settled.
+            foreach (Workspace w in workspaces.ToArray())
+            {
+                Workspace ws = w;
+                if (ws.OpenAtStart) Later(4000, delegate { OpenWorkspace(ws); });
+            }
         }
 
         // ================= tray =================
@@ -113,6 +120,8 @@ namespace ProgramTabs
             autoAddItem = new ToolStripMenuItem("Nieuwe vensters automatisch als tab toevoegen");
             autoAddItem.Click += delegate { autoAdd = !autoAdd; autoAddItem.Checked = autoAdd; };
             menu.Items.Add(autoAddItem);
+            workspaceMenu = new ToolStripMenuItem("Werkruimtes");
+            menu.Items.Add(workspaceMenu);
             neverMenu = new ToolStripMenuItem("Uitgesloten programma's");
             menu.Items.Add(neverMenu);
             menu.Items.Add(new ToolStripSeparator());
@@ -143,6 +152,7 @@ namespace ProgramTabs
             menu.Opening += delegate
             {
                 RebuildNeverMenu();
+                RebuildWorkspaceMenu();
                 try { autostartItem.Checked = Updater.GetAutostart(); } catch (Exception) { }
                 installItem.Visible = !Updater.IsInstalled;
             };
@@ -614,31 +624,183 @@ namespace ProgramTabs
         /// <summary>Starts the program of a closed pinned tab; its new window lands in view v.</summary>
         public void Reopen(View v, PinRule r)
         {
+            string error = TryStart(v, r);
+            if (error != null) MessageBox.Show(error, "ProgramTabs");
+        }
+
+        /// <summary>Starts the program of a rule; its new window lands in view v. Returns null on
+        /// success, otherwise a message saying what went wrong.</summary>
+        string TryStart(View v, PinRule r)
+        {
             // Store apps (WhatsApp, Claude, …) can't be started from their exe: use their app ID.
             if (PackagedApps.IsPackagedPath(r.ExePath))
             {
                 reopenTarget = v;
                 try
                 {
-                    if (PackagedApps.TryStart(r.ExePath)) return;
+                    if (PackagedApps.TryStart(r.ExePath)) return null;
                 }
                 catch (Exception ex) { Log.Write("packaged start: " + ex.Message); }
-                MessageBox.Show("Deze Store-app kon niet gestart worden. Is ze nog geïnstalleerd?\n" + r.ExePath, "ProgramTabs");
-                return;
+                return "Deze Store-app kon niet gestart worden. Is ze nog geïnstalleerd?\n" + r.ExePath;
             }
             if (r.ExePath.Length == 0 || !System.IO.File.Exists(r.ExePath))
-            {
-                MessageBox.Show("Het programma voor deze vastgezette tab is niet gevonden:\n" + r.ExePath,
-                    "ProgramTabs");
-                return;
-            }
+                return "Het programma is niet gevonden:\n" + r.ExePath;
             reopenTarget = v;
             try
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(r.ExePath, r.Args) { UseShellExecute = true });
                 Log.Write("reopen " + r.Display);
+                return null;
             }
-            catch (Exception ex) { MessageBox.Show("Openen mislukt: " + ex.Message, "ProgramTabs"); }
+            catch (Exception ex) { return "Openen mislukt: " + ex.Message; }
+        }
+
+        // ================= workspaces =================
+
+        readonly List<Workspace> workspaces = WorkspaceStore.Load();
+        ToolStripMenuItem workspaceMenu;
+
+        static PinRule CloneRule(PinRule p)
+        {
+            return new PinRule { ProcessName = p.ProcessName, TitleKey = p.TitleKey, ExePath = p.ExePath, Args = p.Args,
+                CustomName = p.CustomName, IconOnly = p.IconOnly };
+        }
+
+        static bool SameEntry(PinRule a, PinRule b)
+        {
+            return string.Equals(a.ProcessName, b.ProcessName, StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(a.TitleKey, b.TitleKey, StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(a.Args, b.Args, StringComparison.OrdinalIgnoreCase);
+        }
+
+        void RebuildWorkspaceMenu()
+        {
+            workspaceMenu.DropDownItems.Clear();
+            foreach (Workspace w in workspaces.ToArray())
+            {
+                Workspace ws = w;
+                workspaceMenu.DropDownItems.Add(ws.Name + " openen (" + ws.Entries.Count + ")", null, delegate { OpenWorkspace(ws); });
+            }
+            if (workspaces.Count > 0) workspaceMenu.DropDownItems.Add(new ToolStripSeparator());
+            workspaceMenu.DropDownItems.Add("Huidige indeling opslaan als…", null, delegate { SaveWorkspaceDialog(); });
+            if (workspaces.Count == 0) return;
+            var startMenu = new ToolStripMenuItem("Openen bij het starten");
+            var deleteMenu = new ToolStripMenuItem("Verwijderen");
+            foreach (Workspace w in workspaces.ToArray())
+            {
+                Workspace ws = w;
+                var item = new ToolStripMenuItem(ws.Name) { Checked = ws.OpenAtStart };
+                item.Click += delegate { ws.OpenAtStart = !ws.OpenAtStart; WorkspaceStore.Save(workspaces); };
+                startMenu.DropDownItems.Add(item);
+                deleteMenu.DropDownItems.Add(ws.Name, null, delegate { workspaces.Remove(ws); WorkspaceStore.Save(workspaces); });
+            }
+            workspaceMenu.DropDownItems.Add(startMenu);
+            workspaceMenu.DropDownItems.Add(deleteMenu);
+        }
+
+        void SaveWorkspaceDialog()
+        {
+            int windows = 0;
+            foreach (TabGroup g in groups) windows += g.Windows.Count;
+            if (windows == 0 && pins.Count == 0)
+            {
+                MessageBox.Show("Er zijn geen getabde vensters om op te slaan. Groepeer eerst vensters (Ctrl+Alt+G).", "ProgramTabs");
+                return;
+            }
+            using (var dlg = new NameDialog("Werkruimte opslaan",
+                "Naam voor deze werkruimte. Een bestaande werkruimte met dezelfde naam wordt vervangen.", ""))
+            {
+                if (dlg.ShowDialog() != DialogResult.OK || dlg.ResultName.Length == 0) return;
+                SaveWorkspace(dlg.ResultName);
+            }
+        }
+
+        /// <summary>Stores the open tabs (and closed pinned tabs) and the number of split parts under a name.</summary>
+        void SaveWorkspace(string name)
+        {
+            var ws = new Workspace { Name = name, SplitCount = groups.Count > 0 ? groups[0].Views.Count : 1 };
+            foreach (TabGroup g in groups)
+                foreach (IntPtr h in g.Windows)
+                {
+                    PinRule p;
+                    bool isPin = pinned.TryGetValue(h, out p);
+                    PinRule r = isPin ? CloneRule(p) : PinRule.FromWindow(h);
+                    if (r.ProcessName.Length == 0 || ws.Entries.Exists(delegate(WorkspaceEntry e) { return SameEntry(e.Rule, r); })) continue;
+                    ws.Entries.Add(new WorkspaceEntry { Rule = r, Pinned = isPin });
+                }
+            foreach (PinRule p in pins)
+                if (WindowForRule(p) == IntPtr.Zero && !ws.Entries.Exists(delegate(WorkspaceEntry e) { return SameEntry(e.Rule, p); }))
+                    ws.Entries.Add(new WorkspaceEntry { Rule = CloneRule(p), Pinned = true });
+            int at = workspaces.FindIndex(delegate(Workspace o) { return string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase); });
+            if (at >= 0) { ws.OpenAtStart = workspaces[at].OpenAtStart; workspaces[at] = ws; }
+            else workspaces.Add(ws);
+            WorkspaceStore.Save(workspaces);
+            Log.Write("workspace saved: " + name + " (" + ws.Entries.Count + " entries, " + ws.SplitCount + " parts)");
+            tray.ShowBalloonTip(3000, "ProgramTabs", "Werkruimte '" + name + "' opgeslagen (" + ws.Entries.Count + " tabs).", ToolTipIcon.Info);
+        }
+
+        /// <summary>Brings the workspace up: windows that are already open are added as tabs, missing
+        /// programs are started, pinned tabs are restored and the split is applied.</summary>
+        void OpenWorkspace(Workspace ws)
+        {
+            Log.Write("open workspace: " + ws.Name);
+            autoAdd = true;
+            if (autoAddItem != null) autoAddItem.Checked = true;
+
+            // Pinned entries become pinned tabs again.
+            bool pinsChanged = false;
+            foreach (WorkspaceEntry e in ws.Entries)
+                if (e.Pinned && !pins.Exists(delegate(PinRule o) { return SameEntry(o, e.Rule); }))
+                {
+                    pins.Add(CloneRule(e.Rule));
+                    pinsChanged = true;
+                }
+            if (pinsChanged) PinStore.Save(pins);
+
+            View target = groups.Count > 0 ? groups[0].Views[0] : null;
+            if (target == null)
+            {
+                System.Drawing.Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+                target = NewGroup(WorkAreaBounds(new RECT(wa.Left, wa.Top, wa.Right, wa.Bottom)));
+            }
+
+            List<IntPtr> open = WindowUtil.EnumTabbable();
+            var used = new HashSet<IntPtr>();
+            var failed = new List<string>();
+            foreach (WorkspaceEntry e in ws.Entries)
+            {
+                // An entry without start arguments is satisfied by any window of its program
+                // (starting Word again would only open a blank document); one with arguments
+                // (a web page, a folder) needs the matching window.
+                IntPtr found = IntPtr.Zero;
+                foreach (IntPtr h in open)
+                {
+                    if (used.Contains(h)) continue;
+                    if (!string.Equals(WindowUtil.GetProcessName(WindowUtil.GetPid(h)), e.Rule.ProcessName, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (e.Rule.Args.Length > 0 && !e.Rule.Matches(h)) continue;
+                    found = h;
+                    break;
+                }
+                if (found != IntPtr.Zero)
+                {
+                    used.Add(found);
+                    if (FindGroup(found) == null) { userDetached.Remove(found); AddToGroup(target, found, false); }
+                    continue;
+                }
+                string error = TryStart(target, e.Rule);
+                if (error != null) { Log.Write("workspace start failed: " + e.Rule.Display + ": " + error); failed.Add(e.Rule.Display); }
+            }
+            foreach (TabGroup g in groups.ToArray()) RefreshViews(g, null);
+
+            if (ws.SplitCount > 1)
+            {
+                TabGroup sg = target.Group;
+                int n = ws.SplitCount;
+                // The started programs need a moment to show their windows.
+                Later(3000, delegate { if (groups.Contains(sg) && !sg.IsSplit) SplitInto(sg, n); });
+            }
+            if (failed.Count > 0)
+                MessageBox.Show("Deze programma's konden niet gestart worden:\n" + string.Join("\n", failed.ToArray()), "ProgramTabs");
         }
 
         // ---- remembered icons of pinned tabs (so a closed tab keeps its real logo) ----
