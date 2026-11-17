@@ -19,12 +19,18 @@ namespace ProgramTabs
             // Physical pixel coordinates everywhere (must happen before any window is created).
             try { Native.SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { }
 
-            bool groupAll = true, split = false, list = false, updated = false, updateNow = false;
+            bool groupAll = true, list = false, updated = false, updateNow = false;
+            int split = 0; // number of parts to split each group into at start (0 = not split)
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i].ToLowerInvariant();
                 if (a == "--no-group") groupAll = false;
-                else if (a == "--split") split = true;
+                else if (a == "--split")
+                {
+                    split = 2;
+                    int n;
+                    if (i + 1 < args.Length && int.TryParse(args[i + 1], out n)) { split = Math.Max(2, Math.Min(8, n)); i++; }
+                }
                 else if (a == "--list") list = true;
                 else if (a == "--updated") updated = true;
                 else if (a == "--update-now") updateNow = true;
@@ -35,7 +41,7 @@ namespace ProgramTabs
                 else if (a == "--log" && i + 1 < args.Length) Log.Path = args[++i];
                 else if (a == "--help" || a == "/?")
                 {
-                    MessageBox.Show("ProgramTabs [--no-group] [--split] [--only proc1,proc2] [--log bestand] [--list] [--update-now] [--version]", "ProgramTabs");
+                    MessageBox.Show("ProgramTabs [--no-group] [--split [aantal]] [--only proc1,proc2] [--log bestand] [--list] [--update-now] [--version]", "ProgramTabs");
                     return;
                 }
             }

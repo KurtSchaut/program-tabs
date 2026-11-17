@@ -22,10 +22,11 @@ namespace ProgramTabs
         readonly ContextMenuStrip menu = new ContextMenuStrip();
         readonly ToolTip tip = new ToolTip { ShowAlways = true, InitialDelay = 400, ReshowDelay = 100 };
         int hoverIndex = -1;
-        bool hoverClose, hoverSplit;
+        bool hoverClose, hoverSplit, hoverClosePane, hoverGrip;
         int pressIndex = -1;
         Point pressPoint;
-        bool pressOnClose, pressOnSplit, dragging, dragOutside;
+        bool pressOnClose, pressOnSplit, pressOnClosePane, pressOnEmpty, dragging, dragOutside;
+        Point pressScreen;
         bool dropHighlight;
 
         public TabStrip(Manager manager, View view)
@@ -92,12 +93,28 @@ namespace ProgramTabs
             return new Rectangle(ClientSize.Width - w - m, m, w, ClientSize.Height - 2 * m);
         }
 
+        /// <summary>Always-present grip at the left end: grab it to move the window (like a title bar).</summary>
+        Rectangle GripRect()
+        {
+            int m = (int)(4 * S);
+            return new Rectangle(m, m, (int)(20 * S), ClientSize.Height - 2 * m);
+        }
+
+        /// <summary>"Close this part" button, left of the split button; only in a split group.</summary>
+        Rectangle ClosePaneRect()
+        {
+            if (!group.IsSplit) return Rectangle.Empty;
+            Rectangle s = SplitRect();
+            return new Rectangle(s.Left - s.Width, s.Top, s.Width, s.Height);
+        }
+
         /// <summary>Tab rectangles: pinned tabs get a fixed compact width, the others share the rest.</summary>
         Rectangle[] LayoutTabs(List<TabItem> items)
         {
             var rects = new Rectangle[items.Count];
             int pad = (int)(6 * S), gap = (int)(2 * S), top = (int)(4 * S);
-            int avail = SplitRect().Left - 2 * pad;
+            int grip = GripRect().Right;
+            int avail = (group.IsSplit ? ClosePaneRect().Left : SplitRect().Left) - 2 * pad - grip;
             int iconW = (int)(40 * S);
             int pinnedCount = 0, iconCount = 0;
             var iconOnly = new bool[items.Count];
@@ -114,7 +131,7 @@ namespace ProgramTabs
             int rest = avail - pinnedCount * (pw + gap);
             int ow = others > 0 ? Math.Min((int)(230 * S), (rest - gap * (others - 1)) / others) : 0;
             ow = Math.Max(ow, (int)(28 * S));
-            int x = pad;
+            int x = pad + grip;
             for (int i = 0; i < items.Count; i++)
             {
                 int w = iconOnly[i] ? iconW : items[i].IsPinned ? pw : ow;
@@ -284,6 +301,21 @@ namespace ProgramTabs
                 }
             }
             DrawSplitButton(g, th);
+            DrawGrip(g, th);
+        }
+
+        /// <summary>Two columns of three dots.</summary>
+        void DrawGrip(Graphics g, Theme th)
+        {
+            Rectangle r = GripRect();
+            if (hoverGrip)
+                using (var hb = new SolidBrush(th.HoverTab)) g.FillRectangle(hb, r);
+            float d = Math.Max(2f, 2.4f * S), gap = 3.6f * S;
+            float x0 = r.Left + (r.Width - (2 * d + gap)) / 2, y0 = r.Top + (r.Height - (3 * d + 2 * gap)) / 2;
+            using (var b = new SolidBrush(Color.FromArgb(hoverGrip ? 230 : 150, th.Text)))
+                for (int cx = 0; cx < 2; cx++)
+                    for (int cy = 0; cy < 3; cy++)
+                        g.FillEllipse(b, x0 + cx * (d + gap), y0 + cy * (d + gap), d, d);
         }
 
         /// <summary>A small push-pin: round head, short body, needle.</summary>
@@ -314,19 +346,24 @@ namespace ProgramTabs
             Rectangle b = SplitRect();
             if (hoverSplit)
                 using (var hb = new SolidBrush(th.HoverTab)) g.FillRectangle(hb, b);
-            int iw = (int)(16 * S), ih = (int)(12 * S);
-            var icon = new Rectangle(b.Left + (b.Width - iw) / 2, b.Top + (b.Height - ih) / 2, iw, ih);
-            Color c = group.IsSplit ? th.Accent : th.Text;
-            if (group.IsSplit)
+            // "+": add another part (a clone of this window with the same tabs).
+            int pd = (int)(6 * S), px = b.Left + b.Width / 2, py = b.Top + b.Height / 2;
+            using (var pen = new Pen(group.IsSplit ? th.Accent : th.Text, Math.Max(1.5f, 1.8f * S)))
             {
-                bool left = group.Views.IndexOf(view) == 0;
-                using (var fb = new SolidBrush(Color.FromArgb(110, c)))
-                    g.FillRectangle(fb, left ? icon.Left : icon.Left + iw / 2, icon.Top, iw / 2, ih);
+                g.DrawLine(pen, px - pd, py, px + pd, py);
+                g.DrawLine(pen, px, py - pd, px, py + pd);
             }
-            using (var pen = new Pen(c, Math.Max(1f, 1.3f * S)))
+            if (!group.IsSplit) return;
+
+            // Close this part: a cross.
+            Rectangle cb = ClosePaneRect();
+            if (hoverClosePane)
+                using (var hb = new SolidBrush(th.CloseHover)) g.FillRectangle(hb, cb);
+            int d = (int)(5 * S), cx = cb.Left + cb.Width / 2, cy = cb.Top + cb.Height / 2;
+            using (var pen = new Pen(th.Text, Math.Max(1f, 1.3f * S)))
             {
-                g.DrawRectangle(pen, icon);
-                g.DrawLine(pen, icon.Left + iw / 2, icon.Top, icon.Left + iw / 2, icon.Bottom);
+                g.DrawLine(pen, cx - d, cy - d, cx + d, cy + d);
+                g.DrawLine(pen, cx + d, cy - d, cx - d, cy + d);
             }
         }
 
@@ -337,7 +374,18 @@ namespace ProgramTabs
             base.OnMouseMove(e);
             List<TabItem> items = Items();
             Rectangle[] rects = LayoutTabs(items);
-            if (pressIndex >= 0 && pressIndex < items.Count && (e.Button & MouseButtons.Left) != 0 && !items[pressIndex].IsGhost)
+            if (pressOnEmpty && (e.Button & MouseButtons.Left) != 0)
+            {
+                Point c = Cursor.Position;
+                if (Math.Abs(c.X - pressScreen.X) > 6 * S || Math.Abs(c.Y - pressScreen.Y) > 6 * S)
+                {
+                    pressOnEmpty = false;
+                    pressIndex = -1; // the tab itself is not dragged
+                    StartWindowMove();
+                    return;
+                }
+            }
+            if (!pressOnEmpty && pressIndex >= 0 && pressIndex < items.Count && (e.Button & MouseButtons.Left) != 0 && !items[pressIndex].IsGhost)
             {
                 if (!dragging && (Math.Abs(e.X - pressPoint.X) > 6 * S || Math.Abs(e.Y - pressPoint.Y) > 6 * S))
                     dragging = true;
@@ -363,11 +411,17 @@ namespace ProgramTabs
             int hi = Hit(rects, e.Location);
             bool hc = hi >= 0 && HasClose(items[hi], rects[hi], items[hi].Hwnd == view.Active, true) && CloseRect(rects[hi]).Contains(e.Location);
             bool hs = SplitRect().Contains(e.Location);
-            if (hi != hoverIndex || hc != hoverClose || hs != hoverSplit)
+            bool hp = ClosePaneRect().Contains(e.Location);
+            bool hg = GripRect().Contains(e.Location);
+            if (hi != hoverIndex || hc != hoverClose || hs != hoverSplit || hp != hoverClosePane || hg != hoverGrip)
             {
-                if (hi != hoverIndex)
-                    tip.SetToolTip(this, hi >= 0 ? TooltipText(items[hi]) : (hs ? "Gesplitst beeld aan/uit (Ctrl+Alt+S)" : null));
-                hoverIndex = hi; hoverClose = hc; hoverSplit = hs;
+                if (hi != hoverIndex || hs != hoverSplit || hp != hoverClosePane || hg != hoverGrip)
+                    tip.SetToolTip(this, hi >= 0 ? TooltipText(items[hi])
+                        : hs ? "Nog een deel toevoegen: een kloon van dit venster met dezelfde tabs"
+                        : hp ? "Dit deel sluiten"
+                        : hg ? "Sleep om het venster te verplaatsen. Met Shift naar een FancyZones-zone." : null);
+                hoverIndex = hi; hoverClose = hc; hoverSplit = hs; hoverClosePane = hp; hoverGrip = hg;
+                Cursor = hg ? Cursors.SizeAll : Cursors.Default;
                 Invalidate();
             }
         }
@@ -375,7 +429,7 @@ namespace ProgramTabs
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            if (pressIndex < 0) { hoverIndex = -1; hoverClose = hoverSplit = false; Invalidate(); }
+            if (pressIndex < 0) { hoverIndex = -1; hoverClose = hoverSplit = hoverClosePane = hoverGrip = false; Invalidate(); }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -390,6 +444,59 @@ namespace ProgramTabs
             pressOnClose = pressIndex >= 0 && HasClose(items[pressIndex], rects[pressIndex], items[pressIndex].Hwnd == view.Active, true)
                 && CloseRect(rects[pressIndex]).Contains(e.Location);
             pressOnSplit = SplitRect().Contains(e.Location);
+            pressOnClosePane = ClosePaneRect().Contains(e.Location);
+            // The grip, the empty part of the bar, or any tab with Shift held, moves the window.
+            bool shift = (ModifierKeys & Keys.Shift) != 0;
+            pressOnEmpty = !pressOnSplit && !pressOnClosePane && (GripRect().Contains(e.Location) || pressIndex < 0 || shift);
+            if (pressOnEmpty && pressIndex >= 0) pressOnClose = false;
+            pressScreen = Cursor.Position;
+        }
+
+        /// <summary>Dragging an empty part of the bar moves the real window, as if its title bar was grabbed.
+        /// That is a normal window move for Windows, so FancyZones (Shift + drag) shows its zones and snaps.</summary>
+        void StartWindowMove()
+        {
+            IntPtr a = view.Active;
+            if (a == IntPtr.Zero || !Native.IsWindow(a)) return;
+            if (manager.IsMirrored(view)) manager.ActivateInView(view, a, true); // the real window comes here first
+            else WindowUtil.Activate(a);
+            Log.Write("window move from strip: " + WindowUtil.GetTitle(a));
+            // The mouse button went down in our window, so the other program's input state doesn't know
+            // it is held and would end the move at once. Sharing input state with it for the duration
+            // of the drag fixes that.
+            uint unused;
+            uint theirs = Native.GetWindowThreadProcessId(a, out unused), mine = Native.GetCurrentThreadId();
+            bool attached = theirs != 0 && theirs != mine && Native.AttachThreadInput(mine, theirs, true);
+            Capture = false;
+            Native.ReleaseCapture();
+            POINT p;
+            Native.GetCursorPos(out p);
+            // Posted, not sent: sending would block us for the whole move.
+            Native.PostMessage(a, Native.WM_NCLBUTTONDOWN, new IntPtr(Native.HTCAPTION),
+                new IntPtr(((p.Y & 0xFFFF) << 16) | (p.X & 0xFFFF)));
+            if (!attached) return;
+            // Chromium-based windows (Chrome, Claude, Teams, …) answer with a resize cursor because the
+            // pointer is just above their edge. FancyZones treats a resize cursor as "resizing" and then
+            // never shows its zones. Keep the move cursor on for the first moments of the drag.
+            IntPtr moveCursor = Native.LoadCursor(IntPtr.Zero, new IntPtr(Native.IDC_SIZEALL));
+            var cur = new Timer { Interval = 10 };
+            int n = 0;
+            cur.Tick += delegate
+            {
+                Native.SetCursor(moveCursor);
+                if (++n >= 60) { cur.Stop(); cur.Dispose(); }
+            };
+            cur.Start();
+            var t = new Timer { Interval = 100 };
+            int ticks = 0;
+            t.Tick += delegate
+            {
+                // Until the button is released (at most ~60 s).
+                if ((Native.GetAsyncKeyState(0x01) & 0x8000) != 0 && ++ticks < 600) return;
+                t.Stop(); t.Dispose();
+                Native.AttachThreadInput(mine, theirs, false);
+            };
+            t.Start();
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -402,7 +509,12 @@ namespace ProgramTabs
             {
                 if (e.Button == MouseButtons.Left && pressOnSplit && SplitRect().Contains(e.Location))
                 {
-                    manager.ToggleSplit(group);
+                    manager.SplitView(view);
+                    return;
+                }
+                if (e.Button == MouseButtons.Left && pressOnClosePane && ClosePaneRect().Contains(e.Location))
+                {
+                    manager.CloseView(view); // disposes this strip
                     return;
                 }
                 if (e.Button == MouseButtons.Left && pressIndex >= 0 && pressIndex < items.Count)
@@ -429,7 +541,7 @@ namespace ProgramTabs
                 }
                 else if (e.Button == MouseButtons.Middle && idx >= 0 && !items[idx].IsGhost)
                 {
-                    manager.Detach(view, items[idx].Hwnd, null);
+                    manager.CloseTab(items[idx].Hwnd); // like Chrome: middle click closes the tab
                 }
                 else if (e.Button == MouseButtons.Right && idx >= 0)
                 {
@@ -439,7 +551,7 @@ namespace ProgramTabs
             finally
             {
                 pressIndex = -1;
-                pressOnSplit = false;
+                pressOnSplit = pressOnClosePane = pressOnEmpty = false;
                 dragging = dragOutside = false;
             }
         }
@@ -533,7 +645,12 @@ namespace ProgramTabs
             menu.Items.Add(nameMenu);
 
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Gesplitst beeld aan/uit", null, delegate { manager.ToggleSplit(group); });
+            menu.Items.Add("Deel toevoegen (kloon met dezelfde tabs)", null, delegate { manager.SplitView(view); });
+            if (group.IsSplit)
+            {
+                menu.Items.Add("Dit deel sluiten", null, delegate { manager.CloseView(view); });
+                menu.Items.Add("Alle delen samenvoegen", null, delegate { manager.ToggleSplit(group); });
+            }
             menu.Items.Add("Groep opheffen", null, delegate { manager.Ungroup(group); });
             ShowMenuActivated(at);
         }
@@ -593,7 +710,8 @@ namespace ProgramTabs
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
             base.OnMouseDoubleClick(e);
-            if (e.Button == MouseButtons.Left && Hit(LayoutTabs(Items()), e.Location) < 0 && !SplitRect().Contains(e.Location))
+            if (e.Button == MouseButtons.Left && Hit(LayoutTabs(Items()), e.Location) < 0 && !SplitRect().Contains(e.Location) &&
+                !ClosePaneRect().Contains(e.Location))
                 manager.ToggleMaximize(view);
         }
     }

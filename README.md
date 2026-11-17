@@ -26,7 +26,7 @@ Resultaat: `bin\ProgramTabs.exe`.
 ```bat
 bin\ProgramTabs.exe                 :: groepeert meteen alle vensters (één groep per scherm)
 bin\ProgramTabs.exe --no-group      :: start passief, groeperen met Ctrl+Alt+G
-bin\ProgramTabs.exe --split         :: groeperen en meteen in twee helften splitsen
+bin\ProgramTabs.exe --split         :: groeperen en meteen in twee delen splitsen (--split 3 = drie)
 bin\ProgramTabs.exe --only notepad,mspaint   :: alleen deze processen (handig om te testen)
 bin\ProgramTabs.exe --log pt.log    :: logbestand
 bin\ProgramTabs.exe --list          :: toont alleen welke vensters tabs zouden worden (verandert niets)
@@ -38,12 +38,13 @@ Er draait altijd maar één instantie. Het programma zit in het systeemvak (tray
 |---|---|
 | Klik op een tab | Naar dat venster wisselen |
 | × op een tab | Venster sluiten (zoals het kruisje van het programma zelf) |
-| Middelklik op een tab | Venster losmaken uit de groep |
+| Middelklik op een tab | Venster sluiten, zoals in Chrome (zoals het kruisje: het programma vraagt zelf nog om niet-opgeslagen werk). Vaste tabs zijn beschermd. Losmaken kan via rechtsklik, naar buiten slepen of Ctrl+Alt+T. |
 | Tab slepen binnen de balk | Volgorde aanpassen |
 | Tab naar buiten slepen | Losmaken. Laat je los op een andere tabbalk, dan verhuist het venster naar die groep. |
 | Venster (titelbalk) op een tabbalk slepen | Toevoegen aan die groep (de balk licht op) |
 | Scrollwiel op de balk | Volgende/vorige tab |
 | Dubbelklik op een leeg deel van de balk | Groep maximaliseren / terugzetten |
+| Slepen op een leeg deel van de balk | Hele groep verplaatsen (zoals een titelbalk); met Shift naar een FancyZones-zone |
 | Rechtsklik op een tab | Vastzetten, hernoemen, alleen icoon, losmaken, sluiten, groep opheffen |
 | Rechtsklik → "Alle vensters van … sluiten (n)" | Sluit in één keer alle vensters van dat programma (bv. alle Word-documenten). Vaste tabs blijven open, en het programma vraagt zelf nog om niet-opgeslagen werk op te slaan. |
 | **Ctrl+Alt+G** | Alle vensters groeperen |
@@ -52,19 +53,34 @@ Er draait altijd maar één instantie. Het programma zit in het systeemvak (tray
 | **Ctrl+Alt+PgDn / PgUp** | Volgende/vorige tab |
 | **Ctrl+Alt+U** | Alles losmaken |
 
-## Gesplitst beeld (twee vensters naast elkaar)
-Vergelijkbaar met *Nieuw venster* in Excel: de groep wordt in twee helften verdeeld, en **beide helften tonen dezelfde tabs**.
+## Gesplitst beeld (vensters naast elkaar)
+Vergelijkbaar met *Nieuw venster* in Excel: de groep wordt in delen verdeeld, en **alle delen tonen dezelfde tabs**. In de uitleg hieronder is "helft" telkens één zo'n deel.
 
-- Aan/uit met de knop rechts op de tabbalk (◫), met **Ctrl+Alt+S**, via het tray-menu of met `--split` bij het starten.
+- **Kloon toevoegen:** de knop **+** rechts op de tabbalk voegt een extra deel toe: een kloon van het venster met dezelfde tabs. Het nieuwe deel ontstaat door het huidige deel te halveren. Herhaal dat voor drie, vier, vijf of meer delen. Elk deel kun je daarna los verslepen, ook naar een ander scherm of naar een FancyZones-zone (zie verder).
+- **Een deel sluiten:** de knop × naast de +, of rechtsklik op een tab → "Dit deel sluiten". Ligt er een deel precies naast of onder, dan neemt dat de vrijgekomen ruimte in.
+- **Ctrl+Alt+S** en het tray-menu zetten gesplitst beeld aan (twee delen) of helemaal uit (alles weer één deel).
+- Starten met `--split` geeft twee delen, `--split 3` drie even brede delen (tot 8).
 - In elke helft kies je zelf welke tab je ziet. Een stipje onder een tab betekent dat die tab in de andere helft getoond wordt.
 - Kies je in beide helften **hetzelfde venster**, dan staat het echte venster in de helft waar je het laatst koos. De andere helft toont een **live spiegelbeeld** (DWM-thumbnail, zoals de taakbalkvoorbeelden). De tab heet dan "Spiegel · …" en heeft een gestippelde accentstreep. Klik op het spiegelbeeld en het echte venster verhuist naar die helft.
 - Een tab naar de tabbalk van de andere helft slepen toont hem daar.
 - Een venster maximaliseren in gesplitst beeld zet het terug in zijn helft.
 - Een programma kan zijn eigen venster niet echt dupliceren via ProgramTabs. Alleen programma's die dat zelf ondersteunen (Excel, Word, Verkenner) kunnen een tweede, *bewerkbaar* venster op hetzelfde document openen. Het spiegelbeeld kun je alleen bekijken.
 
+## Samen met FancyZones (PowerToys)
+ProgramTabs werkt naast FancyZones. Je kunt een groep in een zone zetten in plaats van, of samen met, het gesplitst beeld.
+
+- **Pak de tabbalk vast op een leeg stuk (niet op een tab of knop), houd Shift ingedrukt (of de toets die je in FancyZones hebt ingesteld) en sleep naar een zone.** De tabbalk gedraagt zich daarbij als de titelbalk van het venster: hij verplaatst het hele venster. Je kunt ook nog altijd het venster zelf bij zijn titelbalk pakken. De tabbalk en het venster vullen dan samen de zone: de balk neemt de bovenste strook, het venster de rest. Alle tabs van de groep verhuizen mee.
+- Hetzelfde gebeurt als FancyZones het venster zelf verplaatst: met Win+pijltjes (als je dat daar aanzet), of na een andere indeling of schermresolutie.
+- In **gesplitst beeld** kun je elk deel apart naar een eigen zone slepen. Heb je bv. twee schermen met elk drie zones, klik dan op + tot je zes delen hebt en sleep elk deel naar zijn zone. Alle delen tonen dezelfde tabs, dus je kiest per zone welk venster je daar ziet.
+- Gewoon slepen zonder zone, of het formaat aanpassen aan een rand, werkt zoals altijd.
+- Staat in FancyZones *Nieuwe vensters naar hun laatst bekende zone verplaatsen* aan, dan blijft een nieuw venster toch als tab bij zijn groep.
+- De tabbalk zelf doet niet mee in FancyZones. Een heel lage zone (minder dan 120 pixels onder de balk) is te klein voor balk plus venster; daar staat de balk boven het venster, zoals buiten een zone.
+
+Hoe het werkt: FancyZones zet een gesnapt venster precies op de zone en geeft het een merkteken (venstereigenschap `FancyZones_zones`). ProgramTabs ziet die verplaatsing en schuift de bovenkant van het venster één balkhoogte omlaag.
+
 ## Vastgezette tabs (bv. Outlook-mail en -agenda)
 - **Rechtsklik op een tab → "Tab vastzetten".** Vastgezette tabs staan altijd vooraan, zijn compact (alleen het eerste deel van de titel, bv. "Postvak IN" of "Agenda") en hebben een speldje in plaats van ×.
-- Ze zijn beschermd tegen ongelukjes in de tabbalk: er is geen ×, "Venster sluiten" staat uit, en middelklikken, naar buiten slepen of Ctrl+Alt+T maken ze niet los.
+- Ze zijn beschermd tegen ongelukjes in de tabbalk: er is geen ×, "Venster sluiten" staat uit, middelklikken sluit ze niet, en naar buiten slepen of Ctrl+Alt+T maken ze niet los.
 - **Ze worden onthouden**, ook na het herstarten van ProgramTabs. Opent het programma later zo'n venster, dan wordt het automatisch weer de vaste tab.
 - **Gesloten (bv. met het kruisje van Outlook zelf)?** De tab blijft staan, gedimd met een stippelrand. Klik erop om het programma opnieuw te openen. Bij klassieke Outlook opent dat meteen de juiste map (`/select outlook:calendar`, `/select outlook:inbox`).
 - **Browsers** (Chrome, Edge, Brave, Firefox, …): bij het vastzetten wordt het webadres uit de adresbalk bewaard. Heropenen opent die pagina in een eigen venster (`--new-window "https://…"`). De tab wordt herkend aan de sitenaam (bv. "Gmail"), niet aan de wisselende paginatitel.

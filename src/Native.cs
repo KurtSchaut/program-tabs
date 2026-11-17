@@ -43,8 +43,26 @@ namespace ProgramTabs
         public RECT rcNormalPosition;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CURSORINFO
+    {
+        public int cbSize;
+        public int flags;
+        public IntPtr hCursor;
+        public POINT ptScreenPos;
+    }
+
     public static class Native
     {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetProp(IntPtr hWnd, string name);
+        [DllImport("user32.dll")] public static extern bool GetCursorInfo(ref CURSORINFO ci);
+        [DllImport("user32.dll", EntryPoint = "LoadCursorW")] public static extern IntPtr LoadCursor(IntPtr hInstance, IntPtr name);
+        [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] public static extern IntPtr SetCursor(IntPtr hCursor);
+        public const int IDC_SIZEALL = 32646;
+        public const int WM_NCLBUTTONDOWN = 0x00A1, HTCAPTION = 2;
+        public const int IDC_SIZENWSE = 32642, IDC_SIZENS = 32645; // NWSE, NESW, WE, NS are consecutive
+
         [DllImport("user32.dll")] public static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT wp);
         public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
         public delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,

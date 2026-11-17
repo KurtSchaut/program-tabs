@@ -28,6 +28,10 @@ namespace ProgramTabs
         public RECT StripRect;
         public bool StripVisible;
         public bool Dragging;
+        public bool Resizing;            // the current drag is a resize by an edge, not a move
+        public int DragWidth, DragHeight; // size of the dragged window when the drag started
+        public RECT LastZone;            // last FancyZones zone this view was fitted into, and when
+        public int LastZoneTick;
         public float Scale = 1f;
         public TabStrip Strip;
         public MirrorForm Mirror;
@@ -59,7 +63,7 @@ namespace ProgramTabs
         View highlighted;
         bool autoAdd;
 
-        public Manager(bool groupAllAtStart, bool splitAtStart)
+        public Manager(bool groupAllAtStart, int splitAtStart)
         {
             winEventProc = OnWinEvent;
             uint flags = Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS;
@@ -91,7 +95,7 @@ namespace ProgramTabs
             if (groupAllAtStart)
             {
                 GroupAll();
-                if (splitAtStart) foreach (TabGroup g in groups.ToArray()) ToggleSplit(g);
+                if (splitAtStart > 1) foreach (TabGroup g in groups.ToArray()) SplitInto(g, splitAtStart);
             }
             else tray.ShowBalloonTip(4000, "ProgramTabs", "Ctrl+Alt+G groepeert alle vensters als tabs.", ToolTipIcon.Info);
             Log.Write("started; groupAll=" + groupAllAtStart + " split=" + splitAtStart);
@@ -113,18 +117,22 @@ namespace ProgramTabs
             {
                 MessageBox.Show(
                     "Ctrl+Alt+G\tAlle vensters groeperen (één groep per scherm)\n" +
-                    "Ctrl+Alt+S\tGesplitst beeld aan/uit (twee helften met dezelfde tabs)\n" +
+                    "Ctrl+Alt+S\tGesplitst beeld aan/uit (delen naast elkaar met dezelfde tabs)\n" +
                     "Ctrl+Alt+T\tActief venster toevoegen aan / losmaken uit groep\n" +
                     "Ctrl+Alt+PgDn/PgUp\tVolgende / vorige tab\n" +
                     "Ctrl+Alt+U\tAlles losmaken\n\n" +
                     "Tabbalk:\n" +
-                    "  klik = wisselen, × = sluiten, middelklik = losmaken\n" +
-                    "  sleep tab = herschikken, sleep tab naar andere helft = daar tonen\n" +
+                    "  klik = wisselen, × of middelklik = sluiten (rechtsklik → losmaken)\n" +
+                    "  sleep tab = herschikken, sleep tab naar een ander deel = daar tonen\n" +
                     "  sleep tab naar buiten = losmaken\n" +
                     "  sleep een venster op een tabbalk = toevoegen\n" +
-                    "  knop rechts = gesplitst beeld aan/uit\n\n" +
-                    "Gesplitst beeld: kies je in beide helften hetzelfde venster, dan toont\n" +
-                    "de andere helft een live spiegelbeeld. Klik erop om daar te werken.",
+                    "  knop + rechts = nog een deel toevoegen (kloon met dezelfde tabs, kan meermaals)\n" +
+                    "  knop × rechts = dit deel sluiten\n\n" +
+                    "Gesplitst beeld: kies je in twee delen hetzelfde venster, dan toont\n" +
+                    "het andere deel een live spiegelbeeld. Klik erop om daar te werken.\n\n" +
+                    "FancyZones: sleep het venster van een deel met Shift naar een zone;\n" +
+                    "tabbalk en venster vullen samen de zone. Elk deel kan in een eigen zone,\n" +
+                    "ook op een ander scherm.",
                     "ProgramTabs – sneltoetsen");
             });
             menu.Items.Add(new ToolStripSeparator());
@@ -721,45 +729,101 @@ namespace ProgramTabs
         public void ToggleSplit(TabGroup g)
         {
             if (!groups.Contains(g)) return;
-            if (!g.IsSplit)
+            if (!g.IsSplit) SplitView(g.Views[0]);
+            else while (g.Views.Count > 1) CloseView(g.Views[g.Views.Count - 1]);
+        }
+
+        /// <summary>Splits an unsplit group into n equally wide parts.</summary>
+        void SplitInto(TabGroup g, int n)
+        {
+            if (g.IsSplit) return;
+            RECT b = g.Views[0].Bounds;
+            while (g.Views.Count < n)
             {
-                View v0 = g.Views[0];
-                RECT b = v0.Bounds;
-                int mid = b.Left + b.Width / 2;
-                v0.RestoreBounds = null;
-                v0.Bounds = new RECT(b.Left, b.Top, mid, b.Bottom);
-                View v1 = NewView(g, new RECT(mid, b.Top, b.Right, b.Bottom));
-                // Right half starts with the next tab, or mirrors the same one if there is only one.
-                IntPtr second = v0.Active;
-                if (g.Windows.Count > 1)
-                {
-                    int i = g.Windows.IndexOf(v0.Active);
-                    second = g.Windows[(i + 1) % g.Windows.Count];
-                    g.PlacedIn[second] = v1;
-                }
-                v1.Active = second;
-                SyncView(v0, true);
-                SyncView(v1, true);
-                if (second != v0.Active) WindowUtil.Activate(second);
-                RefreshViews(g, v1);
+                int before = g.Views.Count;
+                SplitView(g.Views[before - 1]);
+                if (g.Views.Count == before) break; // too narrow
             }
-            else
+            int count = g.Views.Count;
+            for (int i = 0; i < count; i++)
             {
-                View v0 = g.Views[0], v1 = g.Views[1];
-                // Keep the view that has the focus as the remaining one's active tab.
-                IntPtr fg = Native.GetForegroundWindow();
-                IntPtr keep = g.PlacedIn.ContainsKey(fg) ? fg : v0.Active;
-                RECT a = v0.Bounds, c = v1.Bounds;
-                foreach (IntPtr h in g.Windows) g.PlacedIn[h] = v0;
-                DisposeView(v1);
-                g.Views.Remove(v1);
-                v0.Bounds = new RECT(Math.Min(a.Left, c.Left), Math.Min(a.Top, c.Top), Math.Max(a.Right, c.Right), Math.Max(a.Bottom, c.Bottom));
-                v0.Active = keep;
-                if (lastView == v1) lastView = v0;
-                SyncView(v0, true);
-                RefreshViews(g, v0);
+                g.Views[i].Bounds = new RECT(b.Left + b.Width * i / count, b.Top, b.Left + b.Width * (i + 1) / count, b.Bottom);
+                SyncView(g.Views[i], true);
             }
-            Log.Write("split=" + g.IsSplit);
+        }
+
+        /// <summary>Cuts a view in two side by side. Can be repeated: a group may have any number of
+        /// views (e.g. one per FancyZones zone, also spread over several monitors).</summary>
+        public void SplitView(View v)
+        {
+            if (!Alive(v)) return;
+            TabGroup g = v.Group;
+            RECT b = v.Bounds;
+            if (b.Width / 2 < (int)(240 * v.Scale)) return; // too narrow to be useful
+            int mid = b.Left + b.Width / 2;
+            v.RestoreBounds = null;
+            v.Bounds = new RECT(b.Left, b.Top, mid, b.Bottom);
+            View nv = NewView(g, new RECT(mid, b.Top, b.Right, b.Bottom));
+            g.Views.Remove(nv);
+            g.Views.Insert(g.Views.IndexOf(v) + 1, nv);
+            // The new part starts with the next tab that isn't shown anywhere yet,
+            // or mirrors the same one if there is none.
+            IntPtr second = v.Active;
+            int n = g.Windows.Count, start = g.Windows.IndexOf(v.Active);
+            for (int k = 1; k <= n; k++)
+            {
+                IntPtr h = g.Windows[(start + k + n) % n];
+                bool shown = false;
+                foreach (View o in g.Views) if (o.Active == h) shown = true;
+                if (!shown) { second = h; g.PlacedIn[h] = nv; break; }
+            }
+            nv.Active = second;
+            SyncView(v, true);
+            SyncView(nv, true);
+            if (second != v.Active) WindowUtil.Activate(second);
+            RefreshViews(g, nv);
+            Log.Write("split: " + g.Views.Count + " views");
+        }
+
+        /// <summary>Removes one view of a split group. Its windows go to a neighbouring view; a view
+        /// that lies exactly next to (or above/below) it grows into the freed space.</summary>
+        public void CloseView(View v)
+        {
+            if (!Alive(v) || v.Group.Views.Count < 2) return;
+            TabGroup g = v.Group;
+            RECT a = v.Bounds;
+            int sh = StripHeight(v.Scale);
+            View heir = null;
+            foreach (View o in g.Views)
+            {
+                if (o == v) continue;
+                RECT c = o.Bounds;
+                bool sameRow = Math.Abs(c.Top - a.Top) <= 2 && Math.Abs(c.Bottom - a.Bottom) <= 2 &&
+                               (Math.Abs(c.Right - a.Left) <= 2 || Math.Abs(c.Left - a.Right) <= 2);
+                bool sameColumn = Math.Abs(c.Left - a.Left) <= 2 && Math.Abs(c.Right - a.Right) <= 2 &&
+                                  (Math.Abs(c.Bottom - (a.Top - sh)) <= 2 || Math.Abs(a.Bottom - (c.Top - sh)) <= 2);
+                if (!sameRow && !sameColumn) continue;
+                heir = o;
+                o.Bounds = new RECT(Math.Min(a.Left, c.Left), Math.Min(a.Top, c.Top), Math.Max(a.Right, c.Right), Math.Max(a.Bottom, c.Bottom));
+                o.RestoreBounds = null;
+                break;
+            }
+            int idx = g.Views.IndexOf(v);
+            if (heir == null) heir = g.Views[idx > 0 ? idx - 1 : 1]; // e.g. in another zone: keeps its place
+            // If the focus was in the closed view, that window stays in front in the heir.
+            IntPtr fg = Native.GetForegroundWindow();
+            View fgView;
+            bool keepFocus = g.PlacedIn.TryGetValue(fg, out fgView) && fgView == v;
+            foreach (IntPtr h in g.Windows.ToArray()) if (g.PlacedIn[h] == v) g.PlacedIn[h] = heir;
+            if (keepFocus) heir.Active = fg;
+            else if (heir.Active == IntPtr.Zero) heir.Active = v.Active;
+            bool wasLast = lastView == v;
+            DisposeView(v);
+            g.Views.Remove(v);
+            if (wasLast) lastView = heir;
+            SyncView(heir, true);
+            RefreshViews(g, heir);
+            Log.Write("closed view: " + g.Views.Count + " views left");
         }
 
         void ToggleSplitForeground()
@@ -803,6 +867,14 @@ namespace ProgramTabs
             g.Windows.RemoveAt(from);
             g.Windows.Insert(to, h);
             foreach (View v in g.Views) v.Strip.Invalidate();
+        }
+
+        /// <summary>Closes a tab's window like its own close button (the program still asks about unsaved
+        /// work). Pinned tabs are protected.</summary>
+        public void CloseTab(IntPtr h)
+        {
+            if (pinned.ContainsKey(h)) { PinnedRefusal(); return; }
+            WindowUtil.Close(h);
         }
 
         public void Detach(View v, IntPtr h, POINT? drop)
@@ -933,6 +1005,7 @@ namespace ProgramTabs
             TabGroup other = FindGroup(h);
             if (other != null) RemoveFromGroup(other, h);
             pendingNew.Remove(h);
+            addedTick[h] = Environment.TickCount;
             g.Windows.Add(h);
             g.PlacedIn[h] = v;
             ClaimPin(h);
@@ -946,9 +1019,11 @@ namespace ProgramTabs
         {
             int idx = g.Windows.IndexOf(h);
             if (idx < 0) return;
+            Log.Write("remove window from group: " + WindowUtil.GetTitle(h));
             View physical = g.PlacedIn[h];
             g.Windows.RemoveAt(idx);
             g.PlacedIn.Remove(h);
+            addedTick.Remove(h);
             Bitmap b;
             if (icons.TryGetValue(h, out b)) { if (b != null) b.Dispose(); icons.Remove(h); }
             pinned.Remove(h); // the pin rule stays: the tab remains as a closed "ghost" tab
@@ -1174,7 +1249,16 @@ namespace ProgramTabs
 
                 case Native.EVENT_SYSTEM_MOVESIZESTART:
                     movingWindow = hwnd;
-                    if (v != null) v.Dragging = true;
+                    Log.Write("move start: " + WindowUtil.GetTitle(hwnd) + " resizeCursor=" + FancyZones.CursorIsResizing() +
+                              " shift=" + ((Native.GetAsyncKeyState(0x10) & 0x8000) != 0));
+                    if (v != null)
+                    {
+                        v.Dragging = true;
+                        v.Resizing = FancyZones.CursorIsResizing();
+                        v.LastZoneTick = 0; // a new drag may snap into the same zone again
+                        RECT s = WindowUtil.GetFrame(hwnd);
+                        v.DragWidth = s.Width; v.DragHeight = s.Height;
+                    }
                     break;
 
                 case Native.EVENT_SYSTEM_MOVESIZEEND:
@@ -1188,7 +1272,15 @@ namespace ProgramTabs
                     {
                         v.Dragging = false;
                         if (target != null && target != v) { MoveToView(hwnd, target); break; }
-                        if (hwnd == v.Active) { v.Bounds = WindowUtil.GetFrame(hwnd); SyncView(v, false); }
+                        if (hwnd == v.Active)
+                        {
+                            RECT e = WindowUtil.GetFrame(hwnd);
+                            // FancyZones normally snaps just after this event (handled under LOCATIONCHANGE).
+                            // If it was quicker than us, the window already has the zone's size here.
+                            bool snapped = !v.Resizing && !Native.IsZoomed(hwnd) && FancyZones.IsStamped(hwnd) &&
+                                           (e.Width != v.DragWidth || e.Height != v.DragHeight);
+                            if (!snapped || !FitToZone(v, hwnd, e)) { v.Bounds = e; SyncView(v, false); }
+                        }
                     }
                     else if (target != null && WindowUtil.IsTabbable(hwnd))
                     {
@@ -1250,7 +1342,19 @@ namespace ProgramTabs
                         View t = ViewAtStrip(c);
                         SetHighlight(t != v ? t : null);
                     }
-                    if (v == null || hwnd != v.Active || Native.IsIconic(hwnd)) break;
+                    if (v == null || Native.IsIconic(hwnd)) break;
+                    if (hwnd != v.Active)
+                    {
+                        // A hidden tab was moved by someone else (e.g. FancyZones after a layout or
+                        // resolution change): put it back behind the active tab shortly.
+                        RECT o = WindowUtil.GetFrame(hwnd);
+                        if (!v.Dragging && movingWindow != hwnd && (o.Left != v.Bounds.Left || o.Top != v.Bounds.Top))
+                        {
+                            v.SyncTimer.Stop();
+                            v.SyncTimer.Start();
+                        }
+                        break;
+                    }
                     if (Native.IsZoomed(hwnd))
                     {
                         if (g.IsSplit) { Place(v, hwnd, true); break; } // stay in its half
@@ -1264,6 +1368,20 @@ namespace ProgramTabs
                     RECT f = WindowUtil.GetFrame(hwnd);
                     if (!f.NearlyEquals(v.Bounds, 0))
                     {
+                        // Moved without a drag, and stamped by FancyZones: it was snapped into a zone
+                        // (after a Shift-drag, with Win+arrow, or after a layout/resolution change).
+                        // Same top-left as ours = our own move that the program rounded to its own size.
+                        if (!v.Dragging && FancyZones.IsStamped(hwnd) && (f.Left != v.Bounds.Left || f.Top != v.Bounds.Top))
+                        {
+                            int added;
+                            if (addedTick.TryGetValue(hwnd, out added) && unchecked(Environment.TickCount - added) < 2000)
+                            {
+                                // "Move new windows to their last zone": a new tab belongs with its group.
+                                Place(v, hwnd, true);
+                                break;
+                            }
+                            if (FitToZone(v, hwnd, f)) break;
+                        }
                         v.Bounds = f;
                         UpdateStrip(v, false);
                         UpdateMirror(v, false);
@@ -1272,6 +1390,34 @@ namespace ProgramTabs
                     }
                     break;
             }
+        }
+
+        // ================= FancyZones =================
+
+        readonly Dictionary<IntPtr, int> addedTick = new Dictionary<IntPtr, int>();
+
+        /// <summary>
+        /// FancyZones put the active window of v exactly on a zone. Our tab bar sits above the window,
+        /// so it would stick out of the zone (over the neighbouring zone, or off the screen). Make the
+        /// bar plus the window fill the zone together: the bar takes the top strip, the window the rest.
+        /// Returns false when nothing was done and the caller should handle the move as usual.
+        /// </summary>
+        bool FitToZone(View v, IntPtr hwnd, RECT zone)
+        {
+            int now = Environment.TickCount;
+            // The same zone again right after we fitted it: FancyZones' own move still arriving, or a
+            // program that insists on its place. Leave it, so we never fight over a window.
+            if (v.LastZoneTick != 0 && zone.NearlyEquals(v.LastZone, 1) && unchecked(now - v.LastZoneTick) < 1500) return true;
+            int h = StripHeight(WindowUtil.GetScale(zone));
+            if (zone.Height - h < 120) return false; // zone too low to share with a tab bar
+            v.LastZone = zone;
+            v.LastZoneTick = now == 0 ? 1 : now;
+            v.RestoreBounds = null;
+            v.Bounds = new RECT(zone.Left, zone.Top + h, zone.Right, zone.Bottom);
+            v.SyncTimer.Stop();
+            SyncView(v, true);
+            Log.Write("FancyZones: fitted view into zone " + zone);
+            return true;
         }
 
         void SetHighlight(View t)
