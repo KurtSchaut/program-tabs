@@ -213,9 +213,19 @@ namespace ProgramTabs
                     bool hover = i == hoverIndex;
                     bool elsewhere = !it.IsGhost && !active && manager.IsActiveElsewhere(view, it.Hwnd);
                     Color fill = active ? th.ActiveTab : (hover ? th.HoverTab : th.Tab);
+                    Color? tint = manager.GetProgramColor(it);
+                    Color accent = tint ?? th.Accent;
+                    if (tint.HasValue) fill = Blend(fill, tint.Value, active ? 0.32f : 0.20f);
                     using (GraphicsPath path = TopRounded(r, (int)(6 * S)))
                     using (var b = new SolidBrush(fill))
                         g.FillPath(b, path);
+                    if (tint.HasValue && !active)
+                    {
+                        // Inactive colored tab: a stripe along the bottom edge keeps the color visible.
+                        float sh = Math.Max(2f, 2f * S);
+                        using (var sb = new SolidBrush(tint.Value))
+                            g.FillRectangle(sb, r.Left + 4 * S, r.Bottom - sh, r.Width - 8 * S, sh);
+                    }
                     if (it.IsGhost)
                     {
                         // Closed pinned tab: dashed outline.
@@ -227,7 +237,7 @@ namespace ProgramTabs
                     {
                         // Solid accent bar = the real window is here; dashed = live mirror of the other half.
                         float bar = Math.Max(2f, 2f * S);
-                        using (var pen = new Pen(th.Accent, bar))
+                        using (var pen = new Pen(accent, bar))
                         {
                             if (mirrored) pen.DashPattern = new float[] { 2f, 1.5f };
                             float y = r.Top + bar / 2;
@@ -302,6 +312,18 @@ namespace ProgramTabs
             }
             DrawSplitButton(g, th);
             DrawGrip(g, th);
+        }
+
+        static string ColorName(Color c)
+        {
+            string[] names = { "Rood", "Oranje", "Geel", "Groen", "Turquoise", "Blauw", "Paars", "Roze" };
+            int i = Array.FindIndex(Manager.Palette, delegate(Color p) { return p.ToArgb() == c.ToArgb(); });
+            return i >= 0 ? names[i] : "Kleur";
+        }
+
+        static Color Blend(Color a, Color b, float t)
+        {
+            return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
         }
 
         /// <summary>Two columns of three dots.</summary>
@@ -646,6 +668,26 @@ namespace ProgramTabs
             if (progLabel != null)
                 nameMenu.DropDownItems.Add("Naam voor " + proc + " vergeten", null, delegate { manager.SetProgramLabel(it, null, false); });
             menu.Items.Add(nameMenu);
+
+            if (procName.Length > 0)
+            {
+                Color? cur = manager.GetProgramColor(it);
+                var colorMenu = new ToolStripMenuItem("Kleur voor " + friendly);
+                foreach (Color pc in Manager.Palette)
+                {
+                    Color c = pc;
+                    var bmp = new Bitmap(16, 16);
+                    using (Graphics gg = Graphics.FromImage(bmp)) gg.Clear(c);
+                    colorMenu.DropDownItems.Add(new ToolStripMenuItem(ColorName(c), bmp, delegate { manager.SetProgramColor(it, c); })
+                        { Checked = cur.HasValue && cur.Value.ToArgb() == c.ToArgb() });
+                }
+                if (cur.HasValue)
+                {
+                    colorMenu.DropDownItems.Add(new ToolStripSeparator());
+                    colorMenu.DropDownItems.Add("Geen kleur", null, delegate { manager.SetProgramColor(it, null); });
+                }
+                menu.Items.Add(colorMenu);
+            }
 
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Deel toevoegen (kloon met dezelfde tabs)", null, delegate { manager.SplitView(view); });

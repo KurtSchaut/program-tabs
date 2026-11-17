@@ -462,6 +462,33 @@ namespace ProgramTabs
             return WindowUtil.GetFriendlyName(ProcessOf(it), path);
         }
 
+        // ---- accent color per program (colors.txt) ----
+
+        readonly Dictionary<string, Color> programColors = ColorStore.Load();
+
+        public static readonly Color[] Palette =
+        {
+            Color.FromArgb(0xE5, 0x48, 0x4D), Color.FromArgb(0xF5, 0xA5, 0x24), Color.FromArgb(0xE8, 0xC8, 0x3A),
+            Color.FromArgb(0x3F, 0xB9, 0x50), Color.FromArgb(0x2B, 0xC4, 0xB0), Color.FromArgb(0x4C, 0x9A, 0xFF),
+            Color.FromArgb(0xA3, 0x71, 0xF7), Color.FromArgb(0xF0, 0x62, 0xA4)
+        };
+
+        /// <summary>The accent color chosen for this tab's program, or null.</summary>
+        public Color? GetProgramColor(TabItem it)
+        {
+            Color c;
+            return programColors.TryGetValue(ProcessOf(it), out c) ? (Color?)c : null;
+        }
+
+        public void SetProgramColor(TabItem it, Color? color)
+        {
+            string proc = ProcessOf(it);
+            if (proc.Length == 0) return;
+            if (color.HasValue) programColors[proc] = color.Value; else programColors.Remove(proc);
+            ColorStore.Save(programColors);
+            foreach (TabGroup g in groups) foreach (View v in g.Views) v.Strip.Invalidate();
+        }
+
         /// <summary>The label for this tab only (pin or window level), or null.</summary>
         TabLabel OwnLabel(TabItem it)
         {

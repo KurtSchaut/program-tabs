@@ -201,6 +201,50 @@ namespace ProgramTabs
         }
     }
 
+    /// <summary>Accent color per program in colors.txt: proces&lt;TAB&gt;#RRGGBB.</summary>
+    public static class ColorStore
+    {
+        public static string FilePath
+        {
+            get { return Path.Combine(Path.GetDirectoryName(PinStore.FilePath), "colors.txt"); }
+        }
+
+        public static Dictionary<string, System.Drawing.Color> Load()
+        {
+            var d = new Dictionary<string, System.Drawing.Color>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!File.Exists(FilePath)) return d;
+                foreach (string line in File.ReadAllLines(FilePath, Encoding.UTF8))
+                {
+                    if (line.Trim().Length == 0 || line.StartsWith("#")) continue;
+                    string[] p = line.Split('\t');
+                    if (p.Length < 2 || p[0].Trim().Length == 0) continue;
+                    string hex = p[1].Trim().TrimStart('#');
+                    int rgb;
+                    if (hex.Length == 6 && int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out rgb))
+                        d[p[0].Trim()] = System.Drawing.Color.FromArgb((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+                }
+            }
+            catch (Exception ex) { Log.Write("colors load: " + ex.Message); }
+            return d;
+        }
+
+        public static void Save(Dictionary<string, System.Drawing.Color> colors)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                var sb = new StringBuilder();
+                sb.AppendLine("# ProgramTabs kleuren per programma: proces<TAB>#RRGGBB");
+                foreach (KeyValuePair<string, System.Drawing.Color> kv in colors)
+                    sb.AppendLine(kv.Key + "\t#" + kv.Value.R.ToString("X2") + kv.Value.G.ToString("X2") + kv.Value.B.ToString("X2"));
+                File.WriteAllText(FilePath, sb.ToString(), Encoding.UTF8);
+            }
+            catch (Exception ex) { Log.Write("colors save: " + ex.Message); }
+        }
+    }
+
     /// <summary>Programs that never become tabs, one process name per line in nevertab.txt.</summary>
     public static class NeverTabStore
     {
