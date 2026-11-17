@@ -47,6 +47,7 @@ Er draait altijd maar één instantie. Het programma zit in het systeemvak (tray
 | Slepen op een leeg deel van de balk | Hele groep verplaatsen (zoals een titelbalk); met Shift naar een FancyZones-zone |
 | Rechtsklik op een tab | Vastzetten, hernoemen, alleen icoon, losmaken, sluiten, groep opheffen |
 | Pictogram bij de klok → "Werkruimtes" | "Huidige indeling opslaan als…" bewaart de open tabs, de vaste tabs en het aantal delen onder een naam (`%APPDATA%\ProgramTabs\workspaces.txt`). Openen met één klik: vensters die al open staan worden tabs, programma's die niet draaien worden gestart (een webpagina of map wordt opnieuw geopend), vaste tabs komen terug en het gesplitste beeld wordt hersteld. "Openen bij het starten" doet dat bij het opstarten van ProgramTabs. |
+| Pictogram bij de klok → "Instellingen…" | Exporteert vaste tabs, tabnamen, uitgesloten programma's, kleuren en werkruimtes naar één `.ptsettings`-bestand, en importeert zo'n bestand op een andere computer (de oude instellingen blijven als `.bak` staan, ProgramTabs start daarna opnieuw). |
 | Rechtsklik → "Kleur voor …" | Geeft alle tabs van dat programma een kleur (8 kleuren): gekleurde achtergrond, bij de actieve tab ook de balk bovenaan en bij de andere tabs een streep onderaan. Opgeslagen in `%APPDATA%\ProgramTabs\colors.txt`. |
 | Volgorde van de tabs | Een nieuwe tab komt standaard naast de andere tabs van hetzelfde programma te staan. Vaste tabs staan altijd vooraan en doen hier niet aan mee. Sleep je een tab zelf ergens anders heen, dan blijft hij daar staan. |
 | Venster op volledig scherm | Een presentatie, gedeeld scherm of video op volledig scherm wordt nooit een tab en niet verkleind. De tabbalken op dat scherm verdwijnen zolang het vooraan staat. |
@@ -124,5 +125,5 @@ Een venster maximaliseren maximaliseert de hele groep: alle vensters vullen dan 
 - Programma's met een minimumgrootte (bv. Paint) kunnen iets groter blijven dan de groep.
 - Groepen worden niet opgeslagen tussen sessies.
 - Met veel tabs worden ze smal. Er is nog geen overloopmenu.
-- Er is geen instellingenscherm. Uitsluiten per programma kan via rechtsklik → "Nooit als tab tonen" (opgeslagen in `%APPDATA%\ProgramTabs\nevertab.txt`, terugzetten via het pictogram bij de klok) of met `--only`.
+- Instellingen staan in tekstbestanden; het instellingenvenster (pictogram bij de klok → "Instellingen…") toont wat er is opgeslagen en kan alles exporteren en importeren. Uitsluiten per programma kan via rechtsklik → "Nooit als tab tonen" (opgeslagen in `%APPDATA%\ProgramTabs\nevertab.txt`, terugzetten via het pictogram bij de klok) of met `--only`.
 - Een naam voor "alleen dit venster" verdwijnt als het venster sluit. Kies "altijd voor *programma*" of zet de tab vast om hem te bewaren.

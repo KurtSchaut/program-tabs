@@ -124,6 +124,7 @@ namespace ProgramTabs
             menu.Items.Add(workspaceMenu);
             neverMenu = new ToolStripMenuItem("Uitgesloten programma's");
             menu.Items.Add(neverMenu);
+            menu.Items.Add("Instellingen…", null, delegate { ShowSettings(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Sneltoetsen…", null, delegate
             {
@@ -172,6 +173,37 @@ namespace ProgramTabs
             var ni = new NotifyIcon { Icon = MakeTrayIcon(), Text = "ProgramTabs", ContextMenuStrip = menu, Visible = true };
             ni.DoubleClick += delegate { GroupAll(); };
             return ni;
+        }
+
+        // ================= settings window =================
+
+        SettingsForm settingsForm;
+
+        void ShowSettings()
+        {
+            if (settingsForm != null && !settingsForm.IsDisposed) { settingsForm.Activate(); return; }
+            settingsForm = new SettingsForm(RestartAfterImport);
+            settingsForm.Show();
+        }
+
+        /// <summary>Starts a fresh ProgramTabs (it waits for this one to close) so imported settings take effect.</summary>
+        void RestartAfterImport()
+        {
+            try
+            {
+                var args = new List<string>(Environment.GetCommandLineArgs());
+                args.RemoveAt(0);
+                if (!args.Contains("--updated")) args.Add("--updated");
+                var quoted = new List<string>();
+                foreach (string a in args) quoted.Add("\"" + a.Replace("\"", "\\\"") + "\"");
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    Application.ExecutablePath, string.Join(" ", quoted.ToArray())) { UseShellExecute = false });
+                ExitThread();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("De instellingen zijn geïmporteerd. Herstart ProgramTabs zelf om ze te gebruiken.\n(" + ex.Message + ")", "ProgramTabs");
+            }
         }
 
         // ================= exclusions & full screen =================
