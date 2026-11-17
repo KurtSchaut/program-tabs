@@ -70,7 +70,7 @@ namespace ProgramTabs
 
         // Window styles
         public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
-        public const int WS_CHILD = 0x40000000, WS_DISABLED = 0x08000000;
+        public const int WS_CHILD = 0x40000000, WS_DISABLED = 0x08000000, WS_CAPTION = 0x00C00000;
         public const int WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8;
         public const uint GW_OWNER = 4;
 

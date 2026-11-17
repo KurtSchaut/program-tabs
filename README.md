@@ -46,6 +46,8 @@ Er draait altijd maar één instantie. Het programma zit in het systeemvak (tray
 | Dubbelklik op een leeg deel van de balk | Groep maximaliseren / terugzetten |
 | Slepen op een leeg deel van de balk | Hele groep verplaatsen (zoals een titelbalk); met Shift naar een FancyZones-zone |
 | Rechtsklik op een tab | Vastzetten, hernoemen, alleen icoon, losmaken, sluiten, groep opheffen |
+| Venster op volledig scherm | Een presentatie, gedeeld scherm of video op volledig scherm wordt nooit een tab en niet verkleind. De tabbalken op dat scherm verdwijnen zolang het vooraan staat. |
+| Rechtsklik → "Nooit als tab tonen (…)" | Maakt het programma los en toont het nooit meer als tab. Terugzetten via het pictogram bij de klok → "Uitgesloten programma's". |
 | Rechtsklik → "Alle vensters van … sluiten (n)" | Sluit in één keer alle vensters van dat programma (bv. alle Word-documenten). Vaste tabs blijven open, en het programma vraagt zelf nog om niet-opgeslagen werk op te slaan. |
 | **Ctrl+Alt+G** | Alle vensters groeperen |
 | **Ctrl+Alt+S** | Gesplitst beeld aan/uit |
@@ -119,5 +121,5 @@ Een venster maximaliseren maximaliseert de hele groep: alle vensters vullen dan 
 - Programma's met een minimumgrootte (bv. Paint) kunnen iets groter blijven dan de groep.
 - Groepen worden niet opgeslagen tussen sessies.
 - Met veel tabs worden ze smal. Er is nog geen overloopmenu.
-- Er is geen instellingenscherm en geen uitsluitlijst per programma, behalve `--only`.
+- Er is geen instellingenscherm. Uitsluiten per programma kan via rechtsklik → "Nooit als tab tonen" (opgeslagen in `%APPDATA%\ProgramTabs\nevertab.txt`, terugzetten via het pictogram bij de klok) of met `--only`.
 - Een naam voor "alleen dit venster" verdwijnt als het venster sluit. Kies "altijd voor *programma*" of zet de tab vast om hem te bewaren.

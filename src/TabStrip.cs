@@ -600,6 +600,9 @@ namespace ProgramTabs
                 menu.Items.Add("Alle vensters van " + friendly + " sluiten (" + sameCount + ")", null,
                     delegate { manager.CloseAllOfProgram(group, procName); });
 
+            if (!it.IsPinned && procName.Length > 0)
+                menu.Items.Add("Nooit als tab tonen (" + friendly + ")", null, delegate { manager.NeverTabProgram(procName); });
+
             if (it.IsPinned)
             {
                 PinRule rule = it.Pin;

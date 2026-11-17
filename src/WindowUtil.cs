@@ -31,6 +31,22 @@ namespace ProgramTabs
             "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "TextInputHost", "LockApp"
         };
 
+        /// <summary>Programs the user chose never to show as tabs (nevertab.txt).</summary>
+        public static HashSet<string> NeverTab = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>True for a window that covers its whole monitor without a title bar: a slideshow,
+        /// a shared presentation, a video or game in full screen. A maximized normal window keeps its
+        /// title bar and stops at the taskbar, so it does not count.</summary>
+        public static bool IsFullscreen(IntPtr h)
+        {
+            if (h == IntPtr.Zero || !Native.IsWindow(h) || Native.IsIconic(h)) return false;
+            int style = Native.GetWindowLong(h, Native.GWL_STYLE);
+            if ((style & Native.WS_CAPTION) == Native.WS_CAPTION) return false;
+            RECT f = GetFrame(h);
+            RECT m = GetMonitor(f).rcMonitor;
+            return f.Left <= m.Left && f.Top <= m.Top && f.Right >= m.Right && f.Bottom >= m.Bottom;
+        }
+
         /// <summary>Alt+Tab-like rules: is this a "real" application window that can become a tab?</summary>
         public static bool IsTabbable(IntPtr h)
         {
@@ -50,6 +66,8 @@ namespace ProgramTabs
             string proc = GetProcessName(pid);
             if (ExcludedProcesses.Contains(proc)) return false;
             if (OnlyProcesses.Count > 0 && !OnlyProcesses.Contains(proc)) return false;
+            if (NeverTab.Contains(proc)) return false;
+            if (IsFullscreen(h)) return false;
             // Minimized windows report a tiny frame; judge them by their normal (restored) size.
             RECT r = GetRestoredRect(h);
             if (r.Width < 80 || r.Height < 50) return false;

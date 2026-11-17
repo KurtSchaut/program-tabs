@@ -201,6 +201,44 @@ namespace ProgramTabs
         }
     }
 
+    /// <summary>Programs that never become tabs, one process name per line in nevertab.txt.</summary>
+    public static class NeverTabStore
+    {
+        public static string FilePath
+        {
+            get { return Path.Combine(Path.GetDirectoryName(PinStore.FilePath), "nevertab.txt"); }
+        }
+
+        public static HashSet<string> Load()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!File.Exists(FilePath)) return set;
+                foreach (string line in File.ReadAllLines(FilePath, Encoding.UTF8))
+                {
+                    string p = line.Trim();
+                    if (p.Length > 0 && !p.StartsWith("#")) set.Add(p);
+                }
+            }
+            catch (Exception ex) { Log.Write("nevertab load: " + ex.Message); }
+            return set;
+        }
+
+        public static void Save(HashSet<string> set)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                var sb = new StringBuilder();
+                sb.AppendLine("# ProgramTabs: programma's die nooit als tab getoond worden (procesnaam, zonder .exe)");
+                foreach (string p in set) sb.AppendLine(p);
+                File.WriteAllText(FilePath, sb.ToString(), Encoding.UTF8);
+            }
+            catch (Exception ex) { Log.Write("nevertab save: " + ex.Message); }
+        }
+    }
+
     /// <summary>One tab in a strip: an open window, or a closed pinned tab ("ghost").</summary>
     public class TabItem
     {

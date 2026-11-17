@@ -66,6 +66,7 @@ namespace ProgramTabs
         public Manager(bool groupAllAtStart, int splitAtStart)
         {
             winEventProc = OnWinEvent;
+            WindowUtil.NeverTab = NeverTabStore.Load();
             uint flags = Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS;
             uint[,] ranges = {
                 { Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND },
@@ -112,6 +113,8 @@ namespace ProgramTabs
             autoAddItem = new ToolStripMenuItem("Nieuwe vensters automatisch als tab toevoegen");
             autoAddItem.Click += delegate { autoAdd = !autoAdd; autoAddItem.Checked = autoAdd; };
             menu.Items.Add(autoAddItem);
+            neverMenu = new ToolStripMenuItem("Uitgesloten programma's");
+            menu.Items.Add(neverMenu);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Sneltoetsen…", null, delegate
             {
@@ -139,6 +142,7 @@ namespace ProgramTabs
             var autostartItem = new ToolStripMenuItem("Starten met Windows");
             menu.Opening += delegate
             {
+                RebuildNeverMenu();
                 try { autostartItem.Checked = Updater.GetAutostart(); } catch (Exception) { }
                 installItem.Visible = !Updater.IsInstalled;
             };
@@ -158,6 +162,87 @@ namespace ProgramTabs
             var ni = new NotifyIcon { Icon = MakeTrayIcon(), Text = "ProgramTabs", ContextMenuStrip = menu, Visible = true };
             ni.DoubleClick += delegate { GroupAll(); };
             return ni;
+        }
+
+        // ================= exclusions & full screen =================
+
+        ToolStripMenuItem neverMenu;
+        IntPtr fsWindow; // the foreground window that is currently full screen (tab bars stay out of its way)
+
+        void RebuildNeverMenu()
+        {
+            neverMenu.DropDownItems.Clear();
+            if (WindowUtil.NeverTab.Count == 0)
+            {
+                neverMenu.DropDownItems.Add(new ToolStripMenuItem("Geen. Rechtsklik op een tab → 'Nooit als tab tonen'.") { Enabled = false });
+                return;
+            }
+            var names = new List<string>(WindowUtil.NeverTab);
+            names.Sort(StringComparer.OrdinalIgnoreCase);
+            foreach (string n in names)
+            {
+                string proc = n;
+                neverMenu.DropDownItems.Add(proc + " weer als tab tonen", null, delegate { AllowProgram(proc); });
+            }
+        }
+
+        /// <summary>Never show this program's windows as tabs: detaches its open windows and remembers the choice.</summary>
+        public void NeverTabProgram(string process)
+        {
+            if (string.IsNullOrEmpty(process)) return;
+            WindowUtil.NeverTab.Add(process);
+            NeverTabStore.Save(WindowUtil.NeverTab);
+            Log.Write("never tab: " + process);
+            foreach (TabGroup g in groups.ToArray())
+                foreach (IntPtr h in g.Windows.ToArray())
+                {
+                    if (pinned.ContainsKey(h)) continue;
+                    if (!string.Equals(WindowUtil.GetProcessName(WindowUtil.GetPid(h)), process, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!groups.Contains(g)) break;
+                    RemoveFromGroup(g, h);
+                    userDetached.Add(h);
+                }
+            tray.ShowBalloonTip(3000, "ProgramTabs", process + " wordt niet meer als tab getoond. Terugzetten kan via het pictogram bij de klok.", ToolTipIcon.Info);
+        }
+
+        void AllowProgram(string process)
+        {
+            WindowUtil.NeverTab.Remove(process);
+            NeverTabStore.Save(WindowUtil.NeverTab);
+            Log.Write("allow tab: " + process);
+        }
+
+        /// <summary>Tracks full-screen windows (presentation, shared screen, video). While one is in front
+        /// the tab bars on its monitor are hidden and its window is left alone; afterwards the tab is
+        /// placed back in its group.</summary>
+        void UpdateFullscreen(IntPtr hwnd, bool foregroundEvent)
+        {
+            if (WindowUtil.IsFullscreen(hwnd) && Native.IsWindowVisible(hwnd))
+            {
+                if (fsWindow == hwnd) return;
+                fsWindow = hwnd;
+                Log.Write("fullscreen start: " + WindowUtil.GetTitle(hwnd));
+                foreach (TabGroup g in groups.ToArray()) RefreshViews(g, null);
+                return;
+            }
+            if (fsWindow == IntPtr.Zero || !(hwnd == fsWindow || foregroundEvent)) return;
+            IntPtr old = fsWindow;
+            fsWindow = IntPtr.Zero;
+            Log.Write("fullscreen end");
+            TabGroup og = FindGroup(old);
+            if (og != null && Native.IsWindow(old) && !WindowUtil.IsFullscreen(old))
+            {
+                View ov = og.PlacedIn[old];
+                if (ov.Active == old && !Native.IsIconic(old)) Place(ov, old, true);
+            }
+            foreach (TabGroup g in groups.ToArray()) RefreshViews(g, null);
+        }
+
+        bool FullscreenOnMonitorOf(RECT r)
+        {
+            if (fsWindow == IntPtr.Zero) return false;
+            if (!Native.IsWindow(fsWindow)) { fsWindow = IntPtr.Zero; return false; }
+            return WindowUtil.GetMonitorHandle(WindowUtil.GetFrame(fsWindow)) == WindowUtil.GetMonitorHandle(r);
         }
 
         // ================= updates & install =================
@@ -1073,6 +1158,7 @@ namespace ProgramTabs
         /// <summary>Puts a window on its view's rectangle (restoring it from max/min where needed).</summary>
         void Place(View v, IntPtr h, bool isActive)
         {
+            if (h == fsWindow) return; // full screen: leave it alone
             bool needsFixup = false;
             if (Native.IsIconic(h))
             {
@@ -1134,7 +1220,8 @@ namespace ProgramTabs
         {
             IntPtr a = v.Active;
             bool onlyGhosts = a == IntPtr.Zero && v.Group.Windows.Count == 0 && GetTabItems(v.Group).Count > 0;
-            bool hide = !onlyGhosts && (a == IntPtr.Zero || !Native.IsWindow(a) || WindowUtil.IsCloaked(a));
+            bool hide = FullscreenOnMonitorOf(v.Bounds) ||
+                        (!onlyGhosts && (a == IntPtr.Zero || !Native.IsWindow(a) || WindowUtil.IsCloaked(a)));
             if (!hide && !onlyGhosts && !IsMirrored(v)) hide = Native.IsIconic(a) || !Native.IsWindowVisible(a);
             if (hide)
             {
@@ -1236,6 +1323,7 @@ namespace ProgramTabs
             switch (evt)
             {
                 case Native.EVENT_SYSTEM_FOREGROUND:
+                    UpdateFullscreen(hwnd, true);
                     if (v == null) break;
                     lastView = v;
                     if (v.Active != hwnd)
@@ -1335,6 +1423,8 @@ namespace ProgramTabs
                     break;
 
                 case Native.EVENT_OBJECT_LOCATIONCHANGE:
+                    if (hwnd == fsWindow || (v != null && hwnd == v.Active)) UpdateFullscreen(hwnd, false);
+                    if (hwnd == fsWindow) break;
                     if (movingWindow == hwnd)
                     {
                         POINT c;
