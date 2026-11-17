@@ -16,7 +16,7 @@ namespace ProgramTabs
     {
         const string Header = "# ProgramTabs-instellingen v1";
         const string Marker = "@@@ ";
-        static readonly string[] Files = { "pinned.txt", "labels.txt", "nevertab.txt", "colors.txt", "workspaces.txt" };
+        static readonly string[] Files = { "pinned.txt", "labels.txt", "nevertab.txt", "colors.txt", "workspaces.txt", "options.txt" };
 
         static string Dir { get { return Path.GetDirectoryName(PinStore.FilePath); } }
 

@@ -78,6 +78,7 @@ namespace ProgramTabs
 
         public void HideStrip()
         {
+            HidePreview();
             Native.ShowWindow(Handle, Native.SW_HIDE);
         }
 
@@ -438,25 +439,79 @@ namespace ProgramTabs
             if (hi != hoverIndex || hc != hoverClose || hs != hoverSplit || hp != hoverClosePane || hg != hoverGrip)
             {
                 if (hi != hoverIndex || hs != hoverSplit || hp != hoverClosePane || hg != hoverGrip)
-                    tip.SetToolTip(this, hi >= 0 ? TooltipText(items[hi])
+                    tip.SetToolTip(this, hi >= 0 ? (PreviewWanted(items[hi]) ? null : TooltipText(items[hi]))
                         : hs ? "Nog een deel toevoegen: een kloon van dit venster met dezelfde tabs"
                         : hp ? "Dit deel sluiten"
                         : hg ? "Sleep om het venster te verplaatsen. Met Shift naar een FancyZones-zone." : null);
+                bool tabChanged = hi != hoverIndex;
                 hoverIndex = hi; hoverClose = hc; hoverSplit = hs; hoverClosePane = hp; hoverGrip = hg;
                 Cursor = hg ? Cursors.SizeAll : Cursors.Default;
+                if (tabChanged) UpdatePreview(items, hi);
                 Invalidate();
             }
+        }
+
+        // ---------- preview on hover ----------
+
+        PreviewForm preview;
+        Timer previewTimer;
+
+        /// <summary>A preview makes sense for an open tab that isn't the one already shown in this part.</summary>
+        bool PreviewWanted(TabItem it)
+        {
+            return Options.PreviewOnHover && !it.IsGhost && it.Hwnd != view.Active;
+        }
+
+        void UpdatePreview(List<TabItem> items, int hi)
+        {
+            HidePreview();
+            if (previewTimer != null) previewTimer.Stop();
+            if (hi < 0 || dragging || pressIndex >= 0 || !PreviewWanted(items[hi])) return;
+            if (previewTimer == null)
+            {
+                previewTimer = new Timer { Interval = 450 };
+                previewTimer.Tick += delegate { previewTimer.Stop(); ShowPreview(); };
+            }
+            previewTimer.Start();
+        }
+
+        void ShowPreview()
+        {
+            if (hoverIndex < 0 || dragging || pressIndex >= 0 || menu.Visible) return;
+            List<TabItem> items = Items();
+            if (hoverIndex >= items.Count || !PreviewWanted(items[hoverIndex]) || !Native.IsWindow(items[hoverIndex].Hwnd)) return;
+            Rectangle r = LayoutTabs(items)[hoverIndex];
+            if (preview == null) preview = new PreviewForm();
+            preview.ShowFor(items[hoverIndex].Hwnd, PointToScreen(new Point(r.Left, r.Bottom)), S, TabTitle(items[hoverIndex], true));
+        }
+
+        void HidePreview()
+        {
+            if (previewTimer != null) previewTimer.Stop();
+            if (preview != null) preview.HidePreview();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (previewTimer != null) previewTimer.Dispose();
+                if (preview != null) preview.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
+            HidePreview();
             if (pressIndex < 0) { hoverIndex = -1; hoverClose = hoverSplit = hoverClosePane = hoverGrip = false; Invalidate(); }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
+            HidePreview();
             if (e.Button != MouseButtons.Left) return;
             List<TabItem> items = Items();
             Rectangle[] rects = LayoutTabs(items);

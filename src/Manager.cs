@@ -67,6 +67,7 @@ namespace ProgramTabs
         {
             winEventProc = OnWinEvent;
             WindowUtil.NeverTab = NeverTabStore.Load();
+            Options.Load();
             uint flags = Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS;
             uint[,] ranges = {
                 { Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND },
@@ -120,6 +121,9 @@ namespace ProgramTabs
             autoAddItem = new ToolStripMenuItem("Nieuwe vensters automatisch als tab toevoegen");
             autoAddItem.Click += delegate { autoAdd = !autoAdd; autoAddItem.Checked = autoAdd; };
             menu.Items.Add(autoAddItem);
+            var previewItem = new ToolStripMenuItem("Voorbeeld tonen bij zweven over een tab") { Checked = Options.PreviewOnHover };
+            previewItem.Click += delegate { Options.PreviewOnHover = !Options.PreviewOnHover; previewItem.Checked = Options.PreviewOnHover; Options.Save(); };
+            menu.Items.Add(previewItem);
             workspaceMenu = new ToolStripMenuItem("Werkruimtes");
             menu.Items.Add(workspaceMenu);
             neverMenu = new ToolStripMenuItem("Uitgesloten programma's");

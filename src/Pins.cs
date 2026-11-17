@@ -201,6 +201,42 @@ namespace ProgramTabs
         }
     }
 
+    /// <summary>Simple on/off options in options.txt (key=1 or key=0).</summary>
+    public static class Options
+    {
+        /// <summary>Show a preview of the window when the mouse rests on a tab.</summary>
+        public static bool PreviewOnHover = true;
+
+        public static string FilePath
+        {
+            get { return Path.Combine(Path.GetDirectoryName(PinStore.FilePath), "options.txt"); }
+        }
+
+        public static void Load()
+        {
+            try
+            {
+                if (!File.Exists(FilePath)) return;
+                foreach (string line in File.ReadAllLines(FilePath, Encoding.UTF8))
+                {
+                    string[] p = line.Split('=');
+                    if (p.Length == 2 && p[0].Trim() == "preview") PreviewOnHover = p[1].Trim() != "0";
+                }
+            }
+            catch (Exception ex) { Log.Write("options load: " + ex.Message); }
+        }
+
+        public static void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                File.WriteAllText(FilePath, "# ProgramTabs opties\r\npreview=" + (PreviewOnHover ? "1" : "0") + "\r\n", Encoding.UTF8);
+            }
+            catch (Exception ex) { Log.Write("options save: " + ex.Message); }
+        }
+    }
+
     /// <summary>Accent color per program in colors.txt: proces&lt;TAB&gt;#RRGGBB.</summary>
     public static class ColorStore
     {
