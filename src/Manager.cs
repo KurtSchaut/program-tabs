@@ -1201,6 +1201,17 @@ namespace ProgramTabs
             foreach (View v in g.Views) v.Strip.Invalidate();
         }
 
+        /// <summary>Moves pinned tab 'from' to the position of pinned tab 'to' and remembers the order.</summary>
+        public void ReorderPins(PinRule from, PinRule to)
+        {
+            int a = pins.IndexOf(from), b = pins.IndexOf(to);
+            if (a < 0 || b < 0 || a == b) return;
+            pins.RemoveAt(a);
+            pins.Insert(b, from);
+            PinStore.Save(pins);
+            foreach (TabGroup g in groups) foreach (View v in g.Views) v.Strip.Invalidate();
+        }
+
         /// <summary>Closes a tab's window like its own close button (the program still asks about unsaved
         /// work). Pinned tabs are protected.</summary>
         public void CloseTab(IntPtr h)

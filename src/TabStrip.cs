@@ -417,12 +417,13 @@ namespace ProgramTabs
                     int band = (int)(28 * S);
                     dragOutside = e.Y < -band || e.Y > ClientSize.Height + band || e.X < 0 || e.X > ClientSize.Width;
                     Cursor = dragOutside ? Cursors.SizeAll : Cursors.Default;
-                    if (!dragOutside && !items[pressIndex].IsPinned)
+                    if (!dragOutside)
                     {
                         int ni = Hit(rects, new Point(e.X, rects.Length > 0 ? rects[0].Top + 2 : 0));
-                        if (ni >= 0 && ni != pressIndex && !items[ni].IsPinned && !items[ni].IsGhost)
+                        if (ni >= 0 && ni != pressIndex && items[ni].IsPinned == items[pressIndex].IsPinned && !items[ni].IsGhost)
                         {
-                            manager.ReorderTo(group, items[pressIndex].Hwnd, items[ni].Hwnd);
+                            if (items[pressIndex].IsPinned) manager.ReorderPins(items[pressIndex].Pin, items[ni].Pin);
+                            else manager.ReorderTo(group, items[pressIndex].Hwnd, items[ni].Hwnd);
                             pressIndex = ni;
                             hoverIndex = ni;
                         }
