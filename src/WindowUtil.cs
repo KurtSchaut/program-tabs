@@ -18,7 +18,7 @@ namespace ProgramTabs
             "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow",
             "XamlExplorerHostIslandWindow", "ForegroundStaging", "MultitaskingViewFrame", "TaskListThumbnailWnd",
             "NotifyIconOverflowWindow", "Shell_InputSwitchTopLevelWindow", "TopLevelWindowForOverflowXamlIsland",
-            "#32768", "#32770_tooltip"
+            "#32768", "#32770_tooltip", "OperationStatusWindow"
         };
         static readonly Dictionary<uint, string> ProcNameCache = new Dictionary<uint, string>();
         static readonly Dictionary<uint, string> ProcPathCache = new Dictionary<uint, string>();
@@ -59,7 +59,12 @@ namespace ProgramTabs
             if ((ex & Native.WS_EX_NOACTIVATE) != 0) return false;
             if (IsCloaked(h)) return false;
             if (Native.GetWindowTextLength(h) == 0) return false;
-            if (ExcludedClasses.Contains(GetClass(h))) return false;
+            string cls = GetClass(h);
+            if (ExcludedClasses.Contains(cls)) return false;
+            // Fixed-size dialogs (the Explorer copy progress "96% voltooid", message boxes) keep their own
+            // small size; as a tab they would drag the whole group down to that size.
+            // The ZIP extract wizard is a "NativeHWNDHost" popup without a sizing border.
+            if ((cls == "#32770" || (style & Native.WS_POPUP) != 0) && (style & Native.WS_THICKFRAME) == 0) return false;
             uint pid;
             Native.GetWindowThreadProcessId(h, out pid);
             if (pid == OwnPid) return false;

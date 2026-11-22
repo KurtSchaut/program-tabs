@@ -1354,7 +1354,9 @@ namespace ProgramTabs
             ClaimPin(h);
             SortPinnedFirst(g);
             KeepWithSameProgram(g, h);
-            Log.Write("add window -> group of " + g.Windows.Count + (pinned.ContainsKey(h) ? " (pinned)" : ""));
+            Log.Write("add window -> group of " + g.Windows.Count + (pinned.ContainsKey(h) ? " (pinned)" : "") +
+                      " [" + WindowUtil.GetClass(h) + " | " + WindowUtil.GetTitle(h) + " | style=" +
+                      Native.GetWindowLong(h, Native.GWL_STYLE).ToString("X") + "]");
             if (activate || v.Active == IntPtr.Zero) ActivateInView(v, h, activate);
             else { Place(v, h, false); RefreshViews(g, null); }
         }
