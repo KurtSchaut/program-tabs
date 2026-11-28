@@ -1253,15 +1253,21 @@ namespace ProgramTabs
             AddToGroup(target, h, true);
         }
 
-        public void ToggleMaximize(View v)
+        public void ToggleMaximize(View v) { ToggleMaximize(v, v.Bounds); }
+
+        /// <summary>
+        /// Lets one view fill the work area below its strip, or puts it back. In split view that is
+        /// just this part: the other parts stay where they are, behind it.
+        /// </summary>
+        void ToggleMaximize(View v, RECT onMonitor)
         {
-            if (v.Group.IsSplit) return; // the halves are defined by the split
-            RECT work = WorkAreaBounds(v.Bounds);
-            if (v.Bounds.NearlyEquals(work, 2) && v.RestoreBounds.HasValue)
+            RECT work = WorkAreaBounds(onMonitor);
+            bool filled = v.Bounds.NearlyEquals(work, 2);
+            if (filled && v.RestoreBounds.HasValue)
                 v.Bounds = v.RestoreBounds.Value;
             else
             {
-                v.RestoreBounds = v.Bounds;
+                if (!filled) v.RestoreBounds = v.Bounds;
                 v.Bounds = work;
             }
             SyncView(v, true);
@@ -1429,6 +1435,7 @@ namespace ProgramTabs
             }
             else if (Native.IsZoomed(h))
             {
+                zoomHandled.Add(h); // the zoomed events this restore causes are ours, not a new click
                 Native.ShowWindowAsync(h, isActive ? Native.SW_RESTORE : Native.SW_SHOWNOACTIVATE);
                 needsFixup = true;
             }
@@ -1577,6 +1584,9 @@ namespace ProgramTabs
             catch (Exception ex) { Log.Write("event error: " + ex); }
         }
 
+        /// <summary>Windows that were zoomed and are being restored by us; see the LOCATIONCHANGE case.</summary>
+        readonly HashSet<IntPtr> zoomHandled = new HashSet<IntPtr>();
+
         void HandleEvent(uint evt, IntPtr hwnd)
         {
             TabGroup g = FindGroup(hwnd);
@@ -1654,6 +1664,7 @@ namespace ProgramTabs
                     labels.Remove(hwnd);
                     userDetached.Remove(hwnd);
                     pendingNew.Remove(hwnd);
+                    zoomHandled.Remove(hwnd);
                     break;
 
                 case Native.EVENT_OBJECT_HIDE:
@@ -1708,14 +1719,15 @@ namespace ProgramTabs
                     }
                     if (Native.IsZoomed(hwnd))
                     {
-                        if (g.IsSplit) { Place(v, hwnd, true); break; } // stay in its half
-                        // The user maximized a tab: maximize the group instead (fill work area below the strip).
-                        RECT work = WorkAreaBounds(WindowUtil.GetFrame(hwnd));
-                        if (!v.Bounds.NearlyEquals(work, 2)) v.RestoreBounds = v.Bounds;
-                        v.Bounds = work;
-                        SyncView(v, true);
+                        // The user maximized a tab: let its view fill the work area below the strip instead
+                        // (in split view just this part). Maximizing again puts it back. Our restore of the
+                        // real window is asynchronous, so further events can still report "zoomed" for the
+                        // same click: only a click after the window was seen unzoomed toggles.
+                        if (zoomHandled.Add(hwnd)) ToggleMaximize(v, WindowUtil.GetFrame(hwnd));
+                        else Place(v, hwnd, true);
                         break;
                     }
+                    zoomHandled.Remove(hwnd);
                     RECT f = WindowUtil.GetFrame(hwnd);
                     if (!f.NearlyEquals(v.Bounds, 0))
                     {

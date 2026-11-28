@@ -70,7 +70,7 @@ Vergelijkbaar met *Nieuw venster* in Excel: de groep wordt in delen verdeeld, en
 - In elke helft kies je zelf welke tab je ziet. Een stipje onder een tab betekent dat die tab in de andere helft getoond wordt.
 - Kies je in beide helften **hetzelfde venster**, dan staat het echte venster in de helft waar je het laatst koos. De andere helft toont een **live spiegelbeeld** (DWM-thumbnail, zoals de taakbalkvoorbeelden). De tab heet dan "Spiegel · …" en heeft een gestippelde accentstreep. Klik op het spiegelbeeld en het echte venster verhuist naar die helft.
 - Een tab naar de tabbalk van de andere helft slepen toont hem daar.
-- Een venster maximaliseren in gesplitst beeld zet het terug in zijn helft.
+- Een venster maximaliseren in gesplitst beeld laat alleen dat deel het scherm vullen (onder zijn tabbalk); de andere delen blijven eronder staan. Nogmaals maximaliseren, of dubbelklikken op een leeg deel van de balk, zet het deel terug.
 - Een programma kan zijn eigen venster niet echt dupliceren via ProgramTabs. Alleen programma's die dat zelf ondersteunen (Excel, Word, Verkenner) kunnen een tweede, *bewerkbaar* venster op hetzelfde document openen. Het spiegelbeeld kun je alleen bekijken.
 
 ## Samen met FancyZones (PowerToys)
@@ -112,7 +112,7 @@ Wat waar bewaard wordt (de meest specifieke instelling wint):
 3. **Altijd voor dit programma**: in `%APPDATA%\ProgramTabs\labels.txt` (proces, naam, icoon), blijft bewaard.
 
 ## Maximaliseren
-Een venster maximaliseren maximaliseert de hele groep: alle vensters vullen dan het scherm onder de tabbalk. Nieuwe vensters worden automatisch als tab toegevoegd zodra "alle vensters groeperen" actief is. Dat kun je uitzetten in het tray-menu.
+Een venster maximaliseren maximaliseert de hele groep: alle vensters vullen dan het scherm onder de tabbalk. Het venster zelf blijft technisch ongemaximaliseerd, dus de knop in de titelbalk blijft "maximaliseren" tonen. Nogmaals op die knop klikken zet de groep terug op de vorige grootte. In gesplitst beeld geldt dit per deel. Nieuwe vensters worden automatisch als tab toegevoegd zodra "alle vensters groeperen" actief is. Dat kun je uitzetten in het tray-menu.
 
 ## Hoe het werkt (kort)
 - `WindowUtil.IsTabbable` past dezelfde regels toe als Alt+Tab om te bepalen welke vensters meedoen.
