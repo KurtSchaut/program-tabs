@@ -100,7 +100,18 @@ namespace ProgramTabs
                 if (splitAtStart > 1) foreach (TabGroup g in groups.ToArray()) SplitInto(g, splitAtStart);
             }
             else tray.ShowBalloonTip(4000, "ProgramTabs", "Ctrl+Alt+G groepeert alle vensters als tabs.", ToolTipIcon.Info);
-            Log.Write("started; groupAll=" + groupAllAtStart + " split=" + splitAtStart);
+
+            // Closed pinned tabs are only shown in a group. When nothing was groupable at start
+            // (e.g. started with Windows before any program is open), make an empty group so the
+            // pinned tabs are still there to click.
+            if (groupAllAtStart && groups.Count == 0 && pins.Count > 0)
+            {
+                System.Drawing.Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+                View first = NewGroup(WorkAreaBounds(new RECT(wa.Left, wa.Top, wa.Right, wa.Bottom)));
+                RefreshViews(first.Group, null);
+                Log.Write("empty group created for " + pins.Count + " pinned tabs");
+            }
+            Log.Write("started; groupAll="+ groupAllAtStart + " split=" + splitAtStart);
 
             // Workspaces marked "open at start" come up a moment after Windows has settled.
             foreach (Workspace w in workspaces.ToArray())
@@ -130,28 +141,7 @@ namespace ProgramTabs
             menu.Items.Add(neverMenu);
             menu.Items.Add("Instellingen…", null, delegate { ShowSettings(); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Sneltoetsen…", null, delegate
-            {
-                MessageBox.Show(
-                    "Ctrl+Alt+G\tAlle vensters groeperen (één groep per scherm)\n" +
-                    "Ctrl+Alt+S\tGesplitst beeld aan/uit (delen naast elkaar met dezelfde tabs)\n" +
-                    "Ctrl+Alt+T\tActief venster toevoegen aan / losmaken uit groep\n" +
-                    "Ctrl+Alt+PgDn/PgUp\tVolgende / vorige tab\n" +
-                    "Ctrl+Alt+U\tAlles losmaken\n\n" +
-                    "Tabbalk:\n" +
-                    "  klik = wisselen, × of middelklik = sluiten (rechtsklik → losmaken)\n" +
-                    "  sleep tab = herschikken, sleep tab naar een ander deel = daar tonen\n" +
-                    "  sleep tab naar buiten = losmaken\n" +
-                    "  sleep een venster op een tabbalk = toevoegen\n" +
-                    "  knop + rechts = nog een deel toevoegen (kloon met dezelfde tabs, kan meermaals)\n" +
-                    "  knop × rechts = dit deel sluiten\n\n" +
-                    "Gesplitst beeld: kies je in twee delen hetzelfde venster, dan toont\n" +
-                    "het andere deel een live spiegelbeeld. Klik erop om daar te werken.\n\n" +
-                    "FancyZones: sleep het venster van een deel met Shift naar een zone;\n" +
-                    "tabbalk en venster vullen samen de zone. Elk deel kan in een eigen zone,\n" +
-                    "ook op een ander scherm.",
-                    "ProgramTabs – sneltoetsen");
-            });
+            menu.Items.Add("Sneltoetsen…", null, delegate { MessageBox.Show(HotkeyHelp, "ProgramTabs – sneltoetsen"); });
             menu.Items.Add(new ToolStripSeparator());
             var autostartItem = new ToolStripMenuItem("Starten met Windows");
             menu.Opening += delegate
@@ -179,14 +169,56 @@ namespace ProgramTabs
             return ni;
         }
 
+        public const string HotkeyHelp =
+            "Ctrl+Alt+G\tAlle vensters groeperen (één groep per scherm)\n" +
+            "Ctrl+Alt+S\tGesplitst beeld aan/uit (delen naast elkaar met dezelfde tabs)\n" +
+            "Ctrl+Alt+T\tActief venster toevoegen aan / losmaken uit groep\n" +
+            "Ctrl+Alt+PgDn/PgUp\tVolgende / vorige tab\n" +
+            "Ctrl+Alt+U\tAlles losmaken\n\n" +
+            "Tabbalk:\n" +
+            "  klik = wisselen, × of middelklik = sluiten (rechtsklik → losmaken)\n" +
+            "  sleep tab = herschikken, sleep tab naar een ander deel = daar tonen\n" +
+            "  sleep tab naar buiten = losmaken\n" +
+            "  sleep een venster op een tabbalk = toevoegen\n" +
+            "  knop + rechts = nog een deel toevoegen (kloon met dezelfde tabs, kan meermaals)\n" +
+            "  knop × rechts = dit deel sluiten\n\n" +
+            "Gesplitst beeld: kies je in twee delen hetzelfde venster, dan toont\n" +
+            "het andere deel een live spiegelbeeld. Klik erop om daar te werken.\n\n" +
+            "FancyZones: sleep het venster van een deel met Shift naar een zone;\n" +
+            "tabbalk en venster vullen samen de zone. Elk deel kan in een eigen zone,\n" +
+            "ook op een ander scherm.";
+
         // ================= settings window =================
+
+        public bool AutoAdd
+        {
+            get { return autoAdd; }
+            set { autoAdd = value; if (autoAddItem != null) autoAddItem.Checked = value; }
+        }
+
+        public List<PinRule> Pins { get { return pins; } }
+        public List<Workspace> Workspaces { get { return workspaces; } }
+        public Dictionary<string, Color> ProgramColors { get { return programColors; } }
+        public Dictionary<string, TabLabel> ProgramLabels { get { return programLabels; } }
+
+        public void DeleteWorkspace(Workspace ws) { workspaces.Remove(ws); WorkspaceStore.Save(workspaces); }
+
+        public void SetOpenAtStart(Workspace ws, bool value) { ws.OpenAtStart = value; WorkspaceStore.Save(workspaces); }
+
+        public void ForgetProgramLabel(string process)
+        {
+            programLabels.Remove(process);
+            LabelStore.Save(programLabels);
+            foreach (TabGroup g in groups) RefreshViews(g, null);
+        }
+
 
         SettingsForm settingsForm;
 
         void ShowSettings()
         {
             if (settingsForm != null && !settingsForm.IsDisposed) { settingsForm.Activate(); return; }
-            settingsForm = new SettingsForm(RestartAfterImport);
+            settingsForm = new SettingsForm(this, RestartAfterImport);
             settingsForm.Show();
         }
 
@@ -251,7 +283,7 @@ namespace ProgramTabs
             tray.ShowBalloonTip(3000, "ProgramTabs", process + " wordt niet meer als tab getoond. Terugzetten kan via het pictogram bij de klok.", ToolTipIcon.Info);
         }
 
-        void AllowProgram(string process)
+        public void AllowProgram(string process)
         {
             WindowUtil.NeverTab.Remove(process);
             NeverTabStore.Save(WindowUtil.NeverTab);
@@ -373,7 +405,7 @@ namespace ProgramTabs
             });
         }
 
-        void Install()
+        public void Install()
         {
             if (MessageBox.Show("ProgramTabs wordt gekopieerd naar\n" + Updater.InstallDir +
                     "\nen start voortaan automatisch met Windows. Updates werken dan zonder admin-rechten.\n\nDoorgaan?",
@@ -518,7 +550,11 @@ namespace ProgramTabs
 
         public void SetProgramColor(TabItem it, Color? color)
         {
-            string proc = ProcessOf(it);
+            SetColorFor(ProcessOf(it), color);
+        }
+
+        public void SetColorFor(string proc, Color? color)
+        {
             if (proc.Length == 0) return;
             if (color.HasValue) programColors[proc] = color.Value; else programColors.Remove(proc);
             ColorStore.Save(programColors);
@@ -664,6 +700,27 @@ namespace ProgramTabs
             foreach (IntPtr h in wins) WindowUtil.Close(h);
         }
 
+        /// <summary>The open, non-pinned tabs other than h; with rightOnly just those after it in the bar.</summary>
+        public List<IntPtr> OtherTabs(TabGroup g, IntPtr h, bool rightOnly)
+        {
+            var list = new List<IntPtr>();
+            bool after = false;
+            foreach (TabItem it in GetTabItems(g))
+            {
+                if (it.Hwnd == h) { after = true; continue; }
+                if (!it.IsGhost && !it.IsPinned && (after || !rightOnly)) list.Add(it.Hwnd);
+            }
+            return list;
+        }
+
+        /// <summary>Shows tab h and asks those windows to close (they still ask about unsaved work).</summary>
+        public void CloseTabs(View v, IntPtr h, List<IntPtr> others)
+        {
+            Log.Write("close other tabs: " + others.Count);
+            ActivateInView(v, h, true);
+            foreach (IntPtr w in others) WindowUtil.Close(w);
+        }
+
         public void SetPinCommand(PinRule r, string exe, string args)
         {
             r.ExePath = exe;
@@ -761,7 +818,7 @@ namespace ProgramTabs
             workspaceMenu.DropDownItems.Add(deleteMenu);
         }
 
-        void SaveWorkspaceDialog()
+        public void SaveWorkspaceDialog()
         {
             int windows = 0;
             foreach (TabGroup g in groups) windows += g.Windows.Count;
@@ -804,7 +861,7 @@ namespace ProgramTabs
 
         /// <summary>Brings the workspace up: windows that are already open are added as tabs, missing
         /// programs are started, pinned tabs are restored and the split is applied.</summary>
-        void OpenWorkspace(Workspace ws)
+        public void OpenWorkspace(Workspace ws)
         {
             Log.Write("open workspace: " + ws.Name);
             autoAdd = true;
@@ -1005,7 +1062,18 @@ namespace ProgramTabs
                 RECT f = WindowUtil.GetRestoredRect(h);
                 IntPtr mon = WindowUtil.GetMonitorHandle(f);
                 View v;
-                if (!perMonitor.TryGetValue(mon, out v))
+                if (Options.SameProgramOnly)
+                {
+                    v = SameProgramView(h, mon);
+                    // A program with just one window is left as it is.
+                    if (v == null)
+                    {
+                        if (!wins.Exists(delegate(IntPtr o) { return o != h && FindGroup(o) == null && SameProgramOn(o, h, mon); }))
+                            continue;
+                        v = NewGroup(Normalize(f));
+                    }
+                }
+                else if (!perMonitor.TryGetValue(mon, out v))
                 {
                     v = NewGroup(WorkAreaBounds(f));
                     perMonitor[mon] = v;
@@ -1026,6 +1094,47 @@ namespace ProgramTabs
             autoAdd = true;
             if (autoAddItem != null) autoAddItem.Checked = true;
             Log.Write("GroupAll: " + wins.Count + " windows, " + groups.Count + " groups");
+        }
+
+        static string ProgramOf(IntPtr h) { return WindowUtil.GetProcessName(WindowUtil.GetPid(h)); }
+
+        static bool SameProgramOn(IntPtr a, IntPtr b, IntPtr monitor)
+        {
+            string p = ProgramOf(a);
+            return p.Length > 0 && string.Equals(p, ProgramOf(b), StringComparison.OrdinalIgnoreCase) &&
+                   WindowUtil.GetMonitorHandle(WindowUtil.GetRestoredRect(a)) == monitor;
+        }
+
+        /// <summary>The view on this monitor whose group already has a tab of h's program, or null.</summary>
+        View SameProgramView(IntPtr h, IntPtr monitor)
+        {
+            string p = ProgramOf(h);
+            if (p.Length == 0) return null;
+            foreach (TabGroup g in groups)
+                foreach (IntPtr w in g.Windows)
+                    if (string.Equals(ProgramOf(w), p, StringComparison.OrdinalIgnoreCase) &&
+                        WindowUtil.GetMonitorHandle(g.PlacedIn[w].Bounds) == monitor)
+                        return g.PlacedIn[w];
+            return null;
+        }
+
+        /// <summary>Automatic adding with "same program only": join that program's group, or start one
+        /// together with its other loose window. A lone window is left alone.</summary>
+        void AddWithSameProgram(IntPtr h, RECT rect)
+        {
+            IntPtr mon = WindowUtil.GetMonitorHandle(rect);
+            View target = SameProgramView(h, mon);
+            if (target == null)
+            {
+                List<IntPtr> loose = WindowUtil.EnumTabbable().FindAll(delegate(IntPtr o)
+                {
+                    return o != h && FindGroup(o) == null && !userDetached.Contains(o) && SameProgramOn(o, h, mon);
+                });
+                if (loose.Count == 0) return;
+                target = NewGroup(Normalize(WindowUtil.GetRestoredRect(loose[0])));
+                foreach (IntPtr o in loose) AddToGroup(target, o, false);
+            }
+            AddToGroup(target, h, Native.GetForegroundWindow() == h);
         }
 
         public void UngroupAll()
@@ -1470,6 +1579,11 @@ namespace ProgramTabs
             RefreshViews(v.Group, null);
         }
 
+        public void RefreshAll()
+        {
+            foreach (TabGroup g in groups.ToArray()) RefreshViews(g, null);
+        }
+
         /// <summary>Repositions strips and mirrors of all views of a group; raises the given view.</summary>
         void RefreshViews(TabGroup g, View raise)
         {
@@ -1491,6 +1605,9 @@ namespace ProgramTabs
             bool hide = FullscreenOnMonitorOf(v.Bounds) ||
                         (!onlyGhosts && (a == IntPtr.Zero || !Native.IsWindow(a) || WindowUtil.IsCloaked(a)));
             if (!hide && !onlyGhosts && !IsMirrored(v)) hide = Native.IsIconic(a) || !Native.IsWindowVisible(a);
+            // While a window is being dragged the bar shows again, so it can be dropped on it.
+            if (!hide && !onlyGhosts && Options.HideSingleTab && !v.Group.IsSplit && movingWindow == IntPtr.Zero)
+                hide = GetTabItems(v.Group).Count == 1;
             if (hide)
             {
                 if (v.StripVisible) { v.Strip.HideStrip(); v.StripVisible = false; }
@@ -1555,6 +1672,7 @@ namespace ProgramTabs
                 if (rule == null && !autoAdd) continue; // its title may still change into a pinned one
                 pendingNew.Remove(h);
                 RECT nr = WindowUtil.GetRestoredRect(h);
+                if (rule == null && Options.SameProgramOnly) { AddWithSameProgram(h, nr); continue; }
                 View target = rule != null && Alive(reopenTarget) ? reopenTarget : null;
                 if (target == null && rule != null && groups.Count > 0) target = groups[0].Views[0];
                 if (target == null) target = ViewForMonitor(nr);
@@ -1587,6 +1705,26 @@ namespace ProgramTabs
         /// <summary>Windows that were zoomed and are being restored by us; see the LOCATIONCHANGE case.</summary>
         readonly HashSet<IntPtr> zoomHandled = new HashSet<IntPtr>();
 
+        /// <summary>The window in front, the one before it, and when that last changed.</summary>
+        IntPtr lastFg, prevFg;
+        int fgChangedTick;
+
+        /// <summary>Removes a tab whose window closed or hid itself. If the user was in that window,
+        /// the replacement tab gets the focus, so Windows doesn't jump to some other program.</summary>
+        void RemoveVanished(TabGroup g, IntPtr h)
+        {
+            View v = g.PlacedIn[h];
+            bool shown = v.Active == h;
+            // Windows may already have moved the focus on by the time we hear the window is gone.
+            bool hadFocus = lastFg == h || (prevFg == h && unchecked(Environment.TickCount - fgChangedTick) < 500);
+            RemoveFromGroup(g, h);
+            if (!shown || !hadFocus || !Alive(v) || v.Active == IntPtr.Zero) return;
+            IntPtr fg = Native.GetForegroundWindow();
+            // Leave the focus alone if it is already in this group, or on a window that just opened.
+            if (g.PlacedIn.ContainsKey(fg) || pendingNew.ContainsKey(fg)) return;
+            ActivateInView(v, v.Active, true);
+        }
+
         void HandleEvent(uint evt, IntPtr hwnd)
         {
             TabGroup g = FindGroup(hwnd);
@@ -1594,6 +1732,7 @@ namespace ProgramTabs
             switch (evt)
             {
                 case Native.EVENT_SYSTEM_FOREGROUND:
+                    if (hwnd != lastFg) { prevFg = lastFg; lastFg = hwnd; fgChangedTick = Environment.TickCount; }
                     UpdateFullscreen(hwnd, true);
                     if (v == null) break;
                     lastView = v;
@@ -1608,6 +1747,7 @@ namespace ProgramTabs
 
                 case Native.EVENT_SYSTEM_MOVESIZESTART:
                     movingWindow = hwnd;
+                    if (Options.HideSingleTab) RefreshAll();
                     Log.Write("move start: " + WindowUtil.GetTitle(hwnd) + " resizeCursor=" + FancyZones.CursorIsResizing() +
                               " shift=" + ((Native.GetAsyncKeyState(0x10) & 0x8000) != 0));
                     if (v != null)
@@ -1624,6 +1764,7 @@ namespace ProgramTabs
                 {
                     movingWindow = IntPtr.Zero;
                     SetHighlight(null);
+                    if (Options.HideSingleTab) Later(100, delegate { RefreshAll(); });
                     POINT c;
                     Native.GetCursorPos(out c);
                     View target = ViewAtStrip(c);
@@ -1659,7 +1800,7 @@ namespace ProgramTabs
                     break;
 
                 case Native.EVENT_OBJECT_DESTROY:
-                    if (g != null) RemoveFromGroup(g, hwnd);
+                    if (g != null) RemoveVanished(g, hwnd);
                     if (pinned.Remove(hwnd)) foreach (TabGroup og in groups) RefreshViews(og, null);
                     labels.Remove(hwnd);
                     userDetached.Remove(hwnd);
@@ -1668,7 +1809,7 @@ namespace ProgramTabs
                     break;
 
                 case Native.EVENT_OBJECT_HIDE:
-                    if (g != null && !Native.IsWindowVisible(hwnd)) RemoveFromGroup(g, hwnd);
+                    if (g != null && !Native.IsWindowVisible(hwnd)) RemoveVanished(g, hwnd);
                     break;
 
                 case Native.EVENT_OBJECT_SHOW:

@@ -7,6 +7,14 @@ Toont open vensters van **elk** Windows-programma als tabs, met een tabbalk bove
 2. Start het. Windows SmartScreen kan waarschuwen omdat het programma niet digitaal ondertekend is. Kies dan "Meer informatie" → "Toch uitvoeren". Op een bedrijfslaptop kan IT dit blokkeren.
 3. Rechtsklik op het tray-icoon → **Installeren voor deze gebruiker…**. Het programma wordt gekopieerd naar `%LOCALAPPDATA%\Programs\ProgramTabs`, start voortaan met Windows, en kan zichzelf bijwerken zonder admin-rechten.
 
+## Portable gebruiken (bv. vanaf een USB-stick)
+`ProgramTabs.exe` is één bestand zonder installatie. Wil je ook dat de instellingen meeverhuizen en er niets in `%APPDATA%` of het register komt:
+1. Zet `ProgramTabs.exe` in een map naar keuze.
+2. Maak naast de exe een leeg bestand `portable.txt`.
+3. Start de exe. Vaste tabs, namen, kleuren en werkruimtes staan voortaan in de map `ProgramTabs-data` naast de exe.
+
+Gebruik in portable-modus niet "Installeren voor deze gebruiker…". Bijwerken werkt gewoon, op de plek waar de exe staat.
+
 ## Updates
 - ProgramTabs controleert een minuut na het starten en daarna dagelijks of er op GitHub een nieuwere release is. Is die er, dan verschijnt een melding. Klik erop om bij te werken.
 - Zelf controleren: tray-menu → **Controleren op updates**. De huidige versie staat in hetzelfde menu.
@@ -47,7 +55,8 @@ Er draait altijd maar één instantie. Het programma zit in het systeemvak (tray
 | Slepen op een leeg deel van de balk | Hele groep verplaatsen (zoals een titelbalk); met Shift naar een FancyZones-zone |
 | Rechtsklik op een tab | Vastzetten, hernoemen, alleen icoon, losmaken, sluiten, groep opheffen |
 | Pictogram bij de klok → "Werkruimtes" | "Huidige indeling opslaan als…" bewaart de open tabs, de vaste tabs en het aantal delen onder een naam (`%APPDATA%\ProgramTabs\workspaces.txt`). Openen met één klik: vensters die al open staan worden tabs, programma's die niet draaien worden gestart (een webpagina of map wordt opnieuw geopend), vaste tabs komen terug en het gesplitste beeld wordt hersteld. "Openen bij het starten" doet dat bij het opstarten van ProgramTabs. |
-| Pictogram bij de klok → "Instellingen…" | Exporteert vaste tabs, tabnamen, uitgesloten programma's, kleuren en werkruimtes naar één `.ptsettings`-bestand, en importeert zo'n bestand op een andere computer (de oude instellingen blijven als `.bak` staan, ProgramTabs start daarna opnieuw). |
+| Pictogram bij de klok → "Instellingen…" | Venster met navigatie links en de pagina's: **Algemeen** (automatisch toevoegen, alleen hetzelfde programma groeperen, tabbalk verbergen bij één tab, voorbeeld bij zweven, starten met Windows, updates), **Programma's** (uitsluiten, kleur en eigen naam per programma), **Vaste tabs** (naam, startopdracht, volgorde, losmaken), **Werkruimtes** (openen, opslaan, bij het starten, verwijderen), **Sneltoetsen** en **Back-up** (exporteert alles naar één `.ptsettings`-bestand en importeert het op een andere computer; de oude instellingen blijven als `.bak` staan en ProgramTabs start opnieuw). Wijzigingen gelden meteen. |
+| Rechtsklik → "Andere tabs sluiten" / "Tabs rechts sluiten" | Sluit die vensters; vaste tabs blijven staan en programma\'s vragen nog om niet-opgeslagen werk. |
 | Muis op een tab laten rusten | Na een halve seconde verschijnt onder de tabbalk een voorbeeld van dat venster, met de titel erboven. Geldt voor tabs die niet al zichtbaar zijn, ook als het venster geminimaliseerd is. Uit te zetten via het pictogram bij de klok → "Voorbeeld tonen bij zweven over een tab" (`options.txt`). |
 | Rechtsklik → "Kleur voor …" | Geeft alle tabs van dat programma een kleur (8 kleuren): gekleurde achtergrond, bij de actieve tab ook de balk bovenaan en bij de andere tabs een streep onderaan. Opgeslagen in `%APPDATA%\ProgramTabs\colors.txt`. |
 | Volgorde van de tabs | Een nieuwe tab komt standaard naast de andere tabs van hetzelfde programma te staan. Vaste tabs staan altijd vooraan en doen hier niet aan mee. Sleep je een tab zelf ergens anders heen, dan blijft hij daar staan. |

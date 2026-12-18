@@ -6,6 +6,7 @@ namespace ProgramTabs
     /// <summary>Colors following the Windows light/dark app setting and accent color.</summary>
     public class Theme
     {
+        public bool Light;
         public Color Background, Tab, HoverTab, ActiveTab, Text, ActiveText, Accent, CloseHover, DropHighlight, GhostText;
         static Theme cached;
         static DateTime cachedAt;
@@ -40,7 +41,7 @@ namespace ProgramTabs
             }
             catch (Exception) { }
 
-            var t = new Theme { Accent = accent };
+            var t = new Theme { Accent = accent, Light = light };
             if (light)
             {
                 t.Background = Color.FromArgb(0xE3, 0xE5, 0xE8);

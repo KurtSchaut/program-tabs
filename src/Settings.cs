@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.IO;
 using System.Text;
-using System.Windows.Forms;
 
 namespace ProgramTabs
 {
@@ -63,104 +61,6 @@ namespace ProgramTabs
                 if (File.Exists(f)) File.Copy(f, f + ".bak", true);
                 File.WriteAllText(f, string.Join(Environment.NewLine, kv.Value.ToArray()) + Environment.NewLine, Encoding.UTF8);
             }
-        }
-    }
-
-    /// <summary>The settings window: what is stored, and export / import of it.</summary>
-    public class SettingsForm : Form
-    {
-        readonly Action restart;
-
-        public SettingsForm(Action restartAfterImport)
-        {
-            restart = restartAfterImport;
-            Text = "ProgramTabs – instellingen";
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = MinimizeBox = false;
-            ShowInTaskbar = false;
-            TopMost = true;
-            StartPosition = FormStartPosition.CenterScreen;
-            AutoScaleMode = AutoScaleMode.Dpi;
-            Font = new Font("Segoe UI", 9f);
-            Padding = new Padding(14);
-
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoSize = true };
-            layout.Controls.Add(new Label
-            {
-                AutoSize = true, MaximumSize = new Size(420, 0),
-                Text = "Opgeslagen instellingen:\n\n" +
-                       "  Vaste tabs: " + PinStore.Load().Count + "\n" +
-                       "  Tabnamen per programma: " + LabelStore.Load().Count + "\n" +
-                       "  Uitgesloten programma's: " + NeverTabStore.Load().Count + "\n" +
-                       "  Kleuren per programma: " + ColorStore.Load().Count + "\n" +
-                       "  Werkruimtes: " + WorkspaceStore.Load().Count + "\n\n" +
-                       "Met exporteren zet je ze in één bestand, bijvoorbeeld om thuis in te stellen en op het werk te gebruiken. " +
-                       "Importeren vervangt de instellingen op deze computer (de oude blijven als .bak staan) en start ProgramTabs opnieuw.\n\n" +
-                       "Let op: een vaste tab of werkruimte start een programma via het pad dat op de andere computer is vastgelegd. " +
-                       "Staat het programma daar ergens anders, pas dan de startopdracht aan (rechtsklik op de tab)."
-            });
-            var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 12, 0, 0) };
-            var export = new Button { Text = "Exporteren…", AutoSize = true };
-            var import = new Button { Text = "Importeren…", AutoSize = true };
-            var folder = new Button { Text = "Map openen", AutoSize = true };
-            var close = new Button { Text = "Sluiten", AutoSize = true, DialogResult = DialogResult.Cancel };
-            export.Click += delegate { DoExport(); };
-            import.Click += delegate { DoImport(); };
-            folder.Click += delegate
-            {
-                try
-                {
-                    Directory.CreateDirectory(SettingsBundle.Folder);
-                    System.Diagnostics.Process.Start("explorer.exe", "\"" + SettingsBundle.Folder + "\"");
-                }
-                catch (Exception ex) { MessageBox.Show(ex.Message, "ProgramTabs"); }
-            };
-            buttons.Controls.Add(export);
-            buttons.Controls.Add(import);
-            buttons.Controls.Add(folder);
-            buttons.Controls.Add(close);
-            layout.Controls.Add(buttons);
-            Controls.Add(layout);
-            CancelButton = close;
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        }
-
-        const string Filter = "ProgramTabs-instellingen (*.ptsettings)|*.ptsettings|Alle bestanden (*.*)|*.*";
-
-        void DoExport()
-        {
-            using (var dlg = new SaveFileDialog { Filter = Filter, FileName = "programtabs-instellingen.ptsettings", DefaultExt = "ptsettings" })
-            {
-                if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                try
-                {
-                    SettingsBundle.Export(dlg.FileName);
-                    MessageBox.Show(this, "Instellingen opgeslagen in\n" + dlg.FileName, "ProgramTabs");
-                }
-                catch (Exception ex) { MessageBox.Show(this, "Exporteren mislukt: " + ex.Message, "ProgramTabs"); }
-            }
-        }
-
-        void DoImport()
-        {
-            using (var dlg = new OpenFileDialog { Filter = Filter })
-            {
-                if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                if (MessageBox.Show(this, "De instellingen op deze computer worden vervangen door die uit\n" + dlg.FileName +
-                        "\n\nProgramTabs start daarna opnieuw. Doorgaan?", "ProgramTabs",
-                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-                try { SettingsBundle.Import(dlg.FileName); }
-                catch (Exception ex) { MessageBox.Show(this, "Importeren mislukt: " + ex.Message, "ProgramTabs"); return; }
-                Close();
-                restart();
-            }
-        }
-
-        protected override void OnShown(EventArgs e)
-        {
-            base.OnShown(e);
-            Activate();
         }
     }
 }

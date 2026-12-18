@@ -88,10 +88,21 @@ namespace ProgramTabs
 
         List<TabItem> Items() { return manager.GetTabItems(group); }
 
-        Rectangle SplitRect()
+        /// <summary>Far-right slot reserved for the "+" button (tabs never grow into it).</summary>
+        Rectangle SplitSlot()
         {
             int w = (int)(34 * S), m = (int)(4 * S);
             return new Rectangle(ClientSize.Width - w - m, m, w, ClientSize.Height - 2 * m);
+        }
+
+        /// <summary>The "+" button sits right after the last tab, like in Groupy and Chrome.</summary>
+        Rectangle SplitRect()
+        {
+            Rectangle slot = SplitSlot();
+            Rectangle[] rects = LayoutTabs(Items());
+            if (rects.Length == 0) return slot;
+            int x = Math.Min(rects[rects.Length - 1].Right + (int)(4 * S), slot.Left);
+            return new Rectangle(x, slot.Top, slot.Width, slot.Height);
         }
 
         /// <summary>Always-present grip at the left end: grab it to move the window (like a title bar).</summary>
@@ -105,7 +116,7 @@ namespace ProgramTabs
         Rectangle ClosePaneRect()
         {
             if (!group.IsSplit) return Rectangle.Empty;
-            Rectangle s = SplitRect();
+            Rectangle s = SplitSlot();
             return new Rectangle(s.Left - s.Width, s.Top, s.Width, s.Height);
         }
 
@@ -115,7 +126,7 @@ namespace ProgramTabs
             var rects = new Rectangle[items.Count];
             int pad = (int)(6 * S), gap = (int)(2 * S), top = (int)(4 * S);
             int grip = GripRect().Right;
-            int avail = (group.IsSplit ? ClosePaneRect().Left : SplitRect().Left) - 2 * pad - grip;
+            int avail = (group.IsSplit ? ClosePaneRect().Left : SplitSlot().Left) - 2 * pad - grip;
             int iconW = (int)(40 * S);
             int pinnedCount = 0, iconCount = 0;
             var iconOnly = new bool[items.Count];
@@ -136,7 +147,7 @@ namespace ProgramTabs
             for (int i = 0; i < items.Count; i++)
             {
                 int w = iconOnly[i] ? iconW : items[i].IsPinned ? pw : ow;
-                rects[i] = new Rectangle(x, top, w, ClientSize.Height - top);
+                rects[i] = new Rectangle(x, top, w, ClientSize.Height - 2 * top);
                 x += w + gap;
             }
             return rects;
@@ -191,6 +202,18 @@ namespace ProgramTabs
             return p;
         }
 
+        static GraphicsPath Rounded(Rectangle r, int radius)
+        {
+            var p = new GraphicsPath();
+            int d = Math.Max(1, radius * 2);
+            p.AddArc(r.Left, r.Top, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Theme th = Theme.Current;
@@ -213,11 +236,11 @@ namespace ProgramTabs
                     bool active = !it.IsGhost && it.Hwnd == view.Active;
                     bool hover = i == hoverIndex;
                     bool elsewhere = !it.IsGhost && !active && manager.IsActiveElsewhere(view, it.Hwnd);
-                    Color fill = active ? th.ActiveTab : (hover ? th.HoverTab : th.Tab);
+                    Color fill = active ? th.ActiveTab : (hover ? th.HoverTab : Color.Transparent);
                     Color? tint = manager.GetProgramColor(it);
                     Color accent = tint ?? th.Accent;
-                    if (tint.HasValue) fill = Blend(fill, tint.Value, active ? 0.32f : 0.20f);
-                    using (GraphicsPath path = TopRounded(r, (int)(6 * S)))
+                    if (tint.HasValue) fill = Blend(fill.A == 0 ? th.Background : fill, tint.Value, active ? 0.32f : 0.20f);
+                    using (GraphicsPath path = Rounded(r, (int)(6 * S)))
                     using (var b = new SolidBrush(fill))
                         g.FillPath(b, path);
                     if (tint.HasValue && !active)
@@ -230,7 +253,7 @@ namespace ProgramTabs
                     if (it.IsGhost)
                     {
                         // Closed pinned tab: dashed outline.
-                        using (GraphicsPath path = TopRounded(Rectangle.Inflate(r, -1, 0), (int)(6 * S)))
+                        using (GraphicsPath path = Rounded(Rectangle.Inflate(r, -1, -1), (int)(6 * S)))
                         using (var pen = new Pen(th.GhostText, Math.Max(1f, S)) { DashPattern = new float[] { 3f, 2f } })
                             g.DrawPath(pen, path);
                     }
@@ -301,7 +324,8 @@ namespace ProgramTabs
                     {
                         Rectangle c = CloseRect(r);
                         if (hover && hoverClose)
-                            using (var cb = new SolidBrush(th.CloseHover)) g.FillEllipse(cb, c);
+                            using (var cb = new SolidBrush(th.CloseHover))
+                            using (GraphicsPath rp = Rounded(c, (int)(4 * S))) g.FillPath(cb, rp);
                         int m = (int)(5.5f * S);
                         using (var pen = new Pen(active ? th.ActiveText : th.Text, Math.Max(1f, 1.3f * S)))
                         {
@@ -315,7 +339,7 @@ namespace ProgramTabs
             DrawGrip(g, th);
         }
 
-        static string ColorName(Color c)
+        public static string ColorName(Color c)
         {
             string[] names = { "Rood", "Oranje", "Geel", "Groen", "Turquoise", "Blauw", "Paars", "Roze" };
             int i = Array.FindIndex(Manager.Palette, delegate(Color p) { return p.ToArgb() == c.ToArgb(); });
@@ -648,6 +672,13 @@ namespace ProgramTabs
             }
         }
 
+        void AddCloseOthers(IntPtr h, string text, bool rightOnly)
+        {
+            List<IntPtr> others = manager.OtherTabs(group, h, rightOnly);
+            if (others.Count > 0)
+                menu.Items.Add(text + " (" + others.Count + ")", null, delegate { manager.CloseTabs(view, h, others); });
+        }
+
         void ShowMenu(TabItem it, Point at)
         {
             menu.Items.Clear();
@@ -668,6 +699,8 @@ namespace ProgramTabs
                 menu.Items.Add("Tab vastzetten", null, delegate { manager.Pin(h); });
                 menu.Items.Add("Losmaken uit groep", null, delegate { manager.Detach(view, h, null); });
                 menu.Items.Add("Venster sluiten", null, delegate { WindowUtil.Close(h); });
+                AddCloseOthers(h, "Andere tabs sluiten", false);
+                AddCloseOthers(h, "Tabs rechts sluiten", true);
             }
 
             // Close every (non-pinned) window of this program at once, e.g. all Word documents.

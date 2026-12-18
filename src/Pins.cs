@@ -105,7 +105,27 @@ namespace ProgramTabs
             get
             {
                 if (OverridePath != null) return OverridePath;
-                return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ProgramTabs"), "pinned.txt");
+                return Path.Combine(DataDir, "pinned.txt");
+            }
+        }
+
+        /// <summary>Portable mode: a file "portable.txt" next to the exe keeps all settings in "ProgramTabs-data" next to the exe.</summary>
+        public static bool IsPortable
+        {
+            get
+            {
+                try { return File.Exists(Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "portable.txt")); }
+                catch { return false; }
+            }
+        }
+
+        static string DataDir
+        {
+            get
+            {
+                if (IsPortable)
+                    return Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "ProgramTabs-data");
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ProgramTabs");
             }
         }
 
@@ -206,6 +226,10 @@ namespace ProgramTabs
     {
         /// <summary>Show a preview of the window when the mouse rests on a tab.</summary>
         public static bool PreviewOnHover = true;
+        /// <summary>Group automatically only windows of the same program.</summary>
+        public static bool SameProgramOnly;
+        /// <summary>No tab bar for a group that has just one tab.</summary>
+        public static bool HideSingleTab;
 
         public static string FilePath
         {
@@ -220,7 +244,11 @@ namespace ProgramTabs
                 foreach (string line in File.ReadAllLines(FilePath, Encoding.UTF8))
                 {
                     string[] p = line.Split('=');
-                    if (p.Length == 2 && p[0].Trim() == "preview") PreviewOnHover = p[1].Trim() != "0";
+                    if (p.Length != 2) continue;
+                    bool on = p[1].Trim() != "0";
+                    if (p[0].Trim() == "preview") PreviewOnHover = on;
+                    else if (p[0].Trim() == "sameprogram") SameProgramOnly = on;
+                    else if (p[0].Trim() == "hidesingle") HideSingleTab = on;
                 }
             }
             catch (Exception ex) { Log.Write("options load: " + ex.Message); }
@@ -231,7 +259,9 @@ namespace ProgramTabs
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-                File.WriteAllText(FilePath, "# ProgramTabs opties\r\npreview=" + (PreviewOnHover ? "1" : "0") + "\r\n", Encoding.UTF8);
+                File.WriteAllText(FilePath, "# ProgramTabs opties\r\npreview=" + (PreviewOnHover ? "1" : "0") +
+                    "\r\nsameprogram=" + (SameProgramOnly ? "1" : "0") +
+                    "\r\nhidesingle=" + (HideSingleTab ? "1" : "0") + "\r\n", Encoding.UTF8);
             }
             catch (Exception ex) { Log.Write("options save: " + ex.Message); }
         }
